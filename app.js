@@ -66,6 +66,7 @@
   var unit = 1;       // selected unit
   var state = null;   // current attempt
   var tick = null;
+  var TAB = Math.random().toString(36).slice(2);   // one exam runs in one tab only
 
   // ---------- theme ----------
   $("themeBtn").addEventListener("click", function () {
@@ -165,7 +166,7 @@
     if (!q.length || !CFG.SHEET_URL) return;
     var item = q[0];
     sendResult(item).then(function () {
-      var rest = load(QUEUE_KEY, []).filter(function (x) { return x.uid !== item.uid; });
+      var rest = load(QUEUE_KEY, []).filter(function (x) { return x.uid !== item.uid || x.status !== item.status; });
       save(QUEUE_KEY, rest); if (rest.length) flushQueue();
     }).catch(function () {});
   }
@@ -250,6 +251,21 @@
     var s = load(STATE_KEY, null);
     return s && !s.finished && s.list && s.cur < s.list.length && bankOf(s.unit).length ? s : null;
   }
+  // the exam is running right now in another tab: it can't be resumed, ended or replaced from here
+  function busyElsewhere() {
+    var s = unfinished(), busy = !!(s && s.owner !== TAB && s.live && Date.now() - s.live < 7000);
+    if (busy) toast("الامتحان مفتوح في تاب تاني. كمّله من هناك أو اقفل التاب دا الأول", true);
+    return busy;
+  }
+  function own() { state.owner = TAB; state.live = state.lastSeen = Date.now(); save(STATE_KEY, state); }
+  setInterval(function () { if (inExam() && !unloading) own(); }, 2000);
+  window.addEventListener("storage", function (e) {   // another tab took the attempt over
+    if (e.key !== STATE_KEY || !inExam()) return;
+    var s = load(STATE_KEY, null);
+    if (s && s.uid === state.uid && s.owner === TAB) return;
+    clearInterval(tick); away = null; state = null;
+    goHome(); toast("الامتحان اتفتح في تاب تاني، فاتقفل هنا", true);
+  });
   function closeUnfinished() {   // an attempt left in the middle is still reported
     var s = unfinished();
     if (s) finishAttempt(s, true);
@@ -262,17 +278,20 @@
   }
   checkResume();
   $("resumeBtn").addEventListener("click", function () {
+    if (busyElsewhere()) return;
     state = unfinished(); if (!state) { checkResume(); return; }
     unit = state.unit;
+    var gone = state.lastSeen; own();
     state.reopens++;
-    logExit("قفل الصفحة أو حدّثها", state.lastSeen ? Math.round((Date.now() - state.lastSeen) / 1000) : 0);
+    logExit("قفل الصفحة أو حدّثها", gone ? Math.round((Date.now() - gone) / 1000) : 0);
     $("resumeBox").classList.add("hidden");
     setupWatermark(); show("quiz"); renderQuestion(true);
   });
-  $("discardBtn").addEventListener("click", closeUnfinished);
+  $("discardBtn").addEventListener("click", function () { if (!busyElsewhere()) closeUnfinished(); });
 
   // ---------- quiz ----------
   $("startBtn").addEventListener("click", function () {
+    if (busyElsewhere()) return;
     closeUnfinished();
     var list = pickQuestions(unit);
     state = {
@@ -282,7 +301,7 @@
       list: list, cur: 0, answers: {}, score: 0, started: Date.now(), tabSwitches: 0, awaySec: 0, reopens: 0, copyTries: 0, exits: [], lastSeen: Date.now(),
       qStart: null, phase: "answer", finished: false
     };
-    save(STATE_KEY, state);
+    own();
     setupWatermark(); show("quiz"); renderQuestion(false);
   });
 
@@ -428,7 +447,7 @@
     blurTimer = setTimeout(function () { if (!document.hasFocus()) leave("فتح نافذة أو برنامج تاني", at); }, 1500);
   });
   window.addEventListener("focus", back);
-  window.addEventListener("pagehide", function () { unloading = true; if (inExam()) { state.lastSeen = Date.now(); save(STATE_KEY, state); } });
+  window.addEventListener("pagehide", function () { unloading = true; if (inExam()) { own(); state.live = 0; save(STATE_KEY, state); } });
   window.addEventListener("pageshow", function () { unloading = false; });
 
   // ---------- result ----------
@@ -454,7 +473,7 @@
       startedAt: new Date(s.started).toISOString(), finishedAt: new Date(s.ended).toISOString()
     };
     var hist = load(HISTORY_KEY, []); hist.push({ id: s.id, unit: s.unit, score: s.score, total: total, at: s.ended }); save(HISTORY_KEY, hist);
-    var q = load(QUEUE_KEY, []); q.push(payload); save(QUEUE_KEY, q);
+    var q = load(QUEUE_KEY, []).filter(function (x) { return x.uid !== payload.uid; }); q.push(payload); save(QUEUE_KEY, q);
     delItem(STATE_KEY);
     if (abandoned) { flushQueue(); return; }
     renderResult(s, payload, per, wrongIds);

@@ -70,15 +70,19 @@ function doPost(e) {
     lock.waitLock(20000);
     var p = JSON.parse(e.postData.contents);
     if (!/^01\d{9}$/.test(String(p.id)) || !p.name || !p.uid) return json_({ ok: false, error: "bad data" });
-    var sh = getSheet_(), last = sh.getLastRow();
-    // نفس المحاولة لو اتبعتت مرتين بتتسجل مرة واحدة
+    var sh = getSheet_(), last = sh.getLastRow(), row = last + 1;
+    // نفس المحاولة لو اتبعتت مرتين بتتسجل مرة واحدة، ولو كانت "لم يكمل" ورجع كمّلها بتتحدّث
     if (last >= 2) {
       var uids = sh.getRange(2, COL.UID, last - 1, 1).getDisplayValues();
-      for (var i = 0; i < uids.length; i++) if (uids[i][0] === String(p.uid)) return json_({ ok: true, dup: true });
+      for (var i = 0; i < uids.length; i++) {
+        if (uids[i][0] !== String(p.uid)) continue;
+        var old = sh.getRange(i + 2, 5, 1, 5).getValues()[0]; // المحاولة ... الحالة
+        if (p.status !== "مكتمل" || old[4] === "مكتمل") return json_({ ok: true, dup: true });
+        row = i + 2; p.attempt = Number(old[0]);
+      }
     }
-    p.attempt = countAttempts_(sh, p.id, p.unit) + 1;
+    if (row > last) p.attempt = countAttempts_(sh, p.id, p.unit) + 1;
     p.at = new Date().getTime();
-    var row = last + 1;
     var lessons = (p.perSection || []).map(function (s) { return "الدرس " + s.n + ": " + s.r + "/" + s.t; }).join(" | ");
     sh.getRange(row, 1, 1, HEADERS.length).setValues([[new Date(p.at), safe_(p.name), String(p.id), unitName_(p.unit), p.attempt,
       p.score + "/" + p.total, Number(p.percent), safe_(p.duration), safe_(p.status), Number(p.tabSwitches) || 0, Number(p.awaySec) || 0,
