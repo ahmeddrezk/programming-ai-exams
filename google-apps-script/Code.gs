@@ -12,8 +12,7 @@
  */
 
 // الإيميل اللي توصل عليه النتائج. سيبه فاضي عشان تتبعت لنفس حساب جوجل بتاعك
-var TEACHER_EMAIL = "";
-
+SHEET_URL: "https://script.google.com/macros/s/AKfycbyUEKP1aQPnQUPy-C69bghwoANwClCq7fxGn0K_LceMfKZ4RwuHvcwFVfZqFJQeYJKdCg/exec",
 var SHEET_NAME = "Results";
 var HEADERS = ["الوقت", "الاسم", "رقم الموبايل", "الوحدة", "المحاولة", "الدرجة", "النسبة %", "المدة", "الحالة",
   "خرج من الامتحان", "وقت الخروج (ث)", "قفل/حدّث الصفحة", "محاولات نسخ", "درجات الدروس", "الإيميل", "UID", "Data"];
