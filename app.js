@@ -2,6 +2,7 @@
   "use strict";
   var CFG = window.PAI_CONFIG || {};
   var EXAM_SEC = (CFG.EXAM_MINUTES || 60) * 60;   // one clock for the whole exam
+  var MAX_EXITS = CFG.MAX_EXITS || 5;
   var STATE_KEY = "pai_state_v1";
   var HISTORY_KEY = "pai_history_v1";
   var QUEUE_KEY = "pai_queue_v1";
@@ -149,7 +150,7 @@
   function sendResult(payload) {
     if (!CFG.SHEET_URL) return Promise.resolve("nourl");
     return fetch(CFG.SHEET_URL, {
-      method: "POST",
+      method: "POST", keepalive: true,   // still goes out if the page is closing
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify(payload)
     }).then(function (r) { return r.json(); })
@@ -210,6 +211,7 @@
   $("backBtn").addEventListener("click", function () { show("login"); });
 
   function openLogin(n) {
+    if (resumeExam()) return;
     unit = n;
     var bank = bankOf(n), lessons = {};
     bank.forEach(function (q) { lessons[q.s] = 1; });
@@ -221,6 +223,7 @@
     $("inId").value = getItem("pai_last_id");
     show("login");
   }
+  $("ruleExits").innerHTML = "<b>ممنوع الخروج من الامتحان</b> (تغيير التاب، فتح برنامج تاني، قفل الصفحة أو تحديثها). في المرة رقم " + (MAX_EXITS - 1) + " هيظهرلك إنذار أخير، وفي المرة رقم <b>" + MAX_EXITS + " الامتحان بيتقفل ويتسلّم لوحده</b> بالإجابات اللي حليتها لحد وقتها.";
   $("ruleTime").innerHTML = "زمن الامتحان كله <b>" + Math.round(EXAM_SEC / 60) + " دقيقة</b>، والعداد بيبدأ أول ما تدوس ابدأ.";
 
   // ---------- home: units ----------
@@ -238,9 +241,9 @@
   });
   $("toUnitsBtn").addEventListener("click", goHome);
   $("homeBtn").addEventListener("click", goHome);
-  function goHome() { checkResume(); show("home"); }
+  function goHome() { show("home"); }
 
-  // resume
+  // ---------- going back into an open exam ----------
   function timeLeft(s) { return Math.max(0, EXAM_SEC - Math.floor((Date.now() - s.started) / 1000)); }
   function isDone(a) { return !!a && a.c !== null && a.c !== undefined; }
   function countDone(s) { return s.list.filter(function (it) { return isDone(s.answers[it.id]); }).length; }
@@ -265,30 +268,25 @@
   });
   function closeUnfinished() {   // an attempt left in the middle is still reported
     var s = unfinished();
-    if (s) finishAttempt(s, true);
-    delItem(STATE_KEY); state = null; $("resumeBox").classList.add("hidden");
+    if (s) finishAttempt(s, "left");
+    delItem(STATE_KEY); state = null;
   }
-  function checkResume() {
+  // opens the saved attempt on the question the student left; false if there is none
+  function resumeExam() {
     var s = unfinished();
-    $("resumeBox").classList.toggle("hidden", !s);
-    if (!s) return;
-    var left = Math.ceil(timeLeft(s) / 60);
-    $("resumeInfo").textContent = unitInfo(s.unit).title + " · " + s.name + " · جاوبت " + countDone(s) + " من " + s.list.length + (left > 0 ? " · فاضل " + left + " دقيقة" : " · الوقت خلص");
-    $("resumeBtn").textContent = left > 0 ? "كمّل من مكانك" : "اعرض نتيجتك";
-  }
-  checkResume();
-  $("resumeBtn").addEventListener("click", function () {
-    if (busyElsewhere()) return;
-    state = unfinished(); if (!state) { checkResume(); return; }
-    unit = state.unit;
-    if (!timeLeft(state)) { $("resumeBox").classList.add("hidden"); finishAttempt(state, false); return; }
-    var gone = state.lastSeen; own();
-    state.reopens++;
+    if (!s) return false;
+    if (busyElsewhere()) return true;
+    state = s; unit = s.unit;
+    if (state.exitBase === undefined) state.exitBase = exitCount();   // started before the exit limit existed
+    if (!timeLeft(state)) { toast("وقت الامتحان خلص، واتسلّم لوحده", true); finishAttempt(state, "time"); return true; }
+    var counted = state.awayAt, gone = counted || state.lastSeen;      // left first, then the page was closed: one exit
+    state.awayAt = 0; own();
+    if (!counted) state.reopens++;
     logExit("قفل الصفحة أو حدّثها", gone ? Math.round((Date.now() - gone) / 1000) : 0);
-    $("resumeBox").classList.add("hidden");
-    setupWatermark(); startQuiz();
-  });
-  $("discardBtn").addEventListener("click", function () { if (!busyElsewhere()) closeUnfinished(); });
+    if (exitsLeft() <= 0) { finishAttempt(state, "locked"); return true; }
+    setupWatermark(); startQuiz(); warnExit();
+    return true;
+  }
 
   // ---------- quiz ----------
   $("startBtn").addEventListener("click", function () {
@@ -299,7 +297,7 @@
       unit: unit,
       uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
       name: pending.name, id: pending.id, attempt: pending.attempt,
-      list: list, cur: 0, answers: {}, started: Date.now(), tabSwitches: 0, awaySec: 0, reopens: 0, copyTries: 0, exits: [], lastSeen: Date.now(),
+      list: list, cur: 0, answers: {}, started: Date.now(), tabSwitches: 0, awaySec: 0, reopens: 0, copyTries: 0, exitBase: 0, awayAt: 0, exits: [], lastSeen: Date.now(),
       finished: false
     };
     own();
@@ -368,7 +366,7 @@
       var left = timeLeft(state);
       $("timerText").textContent = fmtTime(left);
       $("timer").className = "clock" + (left <= 60 ? " danger" : left <= 300 ? " warn" : "");
-      if (left <= 0) { clearInterval(tick); toast("الوقت خلص، والامتحان اتسلّم لوحده", true); finishAttempt(state, false); }
+      if (left <= 0) { clearInterval(tick); toast("الوقت خلص، والامتحان اتسلّم لوحده", true); finishAttempt(state, "time"); }
     }
     tick = setInterval(upd, 500); upd();
   }
@@ -397,11 +395,11 @@
     for (var i = 0; i < state.list.length; i++) if (!isDone(state.answers[state.list[i].id])) { goTo(i); break; }
     $("qCard").scrollIntoView({ block: "nearest" });
   });
-  $("confirmSubmit").addEventListener("click", function () { if (inExam()) finishAttempt(state, false); });
+  $("confirmSubmit").addEventListener("click", function () { if (inExam()) finishAttempt(state); });
 
   // keyboard shortcuts
   document.addEventListener("keydown", function (e) {
-    if (!inExam() || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!inExam() || !$("warnScreen").classList.contains("hidden") || e.ctrlKey || e.metaKey || e.altKey) return;
     var pos = "1234".indexOf(e.key), opts = document.querySelectorAll("#options .opt");
     if (pos > -1 && opts[pos]) { choose(+opts[pos].dataset.orig); e.preventDefault(); }
     else if (e.key === "Enter" && !(e.target.closest && e.target.closest(".map-card, .nav"))) { e.preventDefault(); $("nextBtn").click(); }
@@ -415,18 +413,30 @@
     if (state.exits.length < 30) state.exits.push({ q: state.cur + 1, sec: sec, what: what });
     save(STATE_KEY, state);
   }
+  function exitCount() { return state.tabSwitches + state.reopens; }
+  function exitsLeft() { return MAX_EXITS - (exitCount() - (state.exitBase || 0)); }
+  function warnExit() {
+    var left = exitsLeft(), used = MAX_EXITS - left;
+    if (left > 1) { toast("⚠️ خرجت من الامتحان " + used + " من " + MAX_EXITS + ". في المرة رقم " + MAX_EXITS + " الامتحان هيتقفل", true); return; }
+    $("warnText").textContent = "خرجت من الامتحان " + used + " مرات. لسه قدامك مرة واحدة بس: لو خرجت تاني، الامتحان هيتقفل لوحده ويتسلّم بالإجابات اللي حليتها لحد دلوقتي.";
+    $("warnScreen").classList.remove("hidden"); $("warnOk").focus();
+  }
+  $("warnOk").addEventListener("click", function () { $("warnScreen").classList.add("hidden"); });
   function leave(what, at) {
     clearTimeout(blurTimer);
     if (away || unloading || !inExam()) return;
-    away = { at: at || Date.now(), what: what }; state.tabSwitches++; state.lastSeen = Date.now(); save(STATE_KEY, state);
+    away = { at: at || Date.now(), what: what };
+    state.tabSwitches++; state.awayAt = away.at; state.lastSeen = Date.now(); save(STATE_KEY, state);
+    if (exitsLeft() <= 0) finishAttempt(state, "locked");   // submitted at once, even if the student never comes back
   }
   function back() {
     clearTimeout(blurTimer);
     if (!away || document.hidden) return;
     var a = away; away = null;
     if (!inExam()) return;
+    state.awayAt = 0;
     logExit(a.what, Math.round((Date.now() - a.at) / 1000));
-    setTimeout(function () { if (state) toast("⚠️ خرجت من الامتحان (" + state.tabSwitches + " مرة) — دا بيتسجل وبيوصل للمهندس أحمد", true); }, 300);
+    warnExit();
   }
   document.addEventListener("visibilitychange", function () { if (document.hidden) leave("غيّر التاب أو خرج من المتصفح"); else back(); });
   window.addEventListener("blur", function () {
@@ -438,8 +448,10 @@
   window.addEventListener("pageshow", function () { unloading = false; });
 
   // ---------- result ----------
-  function finishAttempt(s, abandoned) {
-    clearInterval(tick);
+  // why: undefined (student submitted), "time", "locked" (too many exits) or "left" (never finished)
+  function finishAttempt(s, why) {
+    var abandoned = why === "left";
+    clearInterval(tick); $("warnScreen").classList.add("hidden");
     if (away && s === state) { var a0 = away; away = null; logExit(a0.what, Math.round((Date.now() - a0.at) / 1000)); }
     s.finished = true; s.ended = Math.min(abandoned ? (s.lastSeen || Date.now()) : Date.now(), s.started + EXAM_SEC * 1000);
     var total = s.list.length, answered = countDone(s);
@@ -455,7 +467,7 @@
     var payload = {
       uid: s.uid, unit: s.unit, unitTitle: unitInfo(s.unit).title, name: s.name, id: s.id, attempt: s.attempt, score: s.score, total: total,
       percent: Math.round(s.score / total * 1000) / 10, durationSec: durSec, duration: fmtTime(durSec),
-      answered: answered, tabSwitches: s.tabSwitches, awaySec: s.awaySec, reopens: s.reopens, copyTries: s.copyTries, exits: s.exits, status: abandoned ? "لم يكمل" : "مكتمل",
+      answered: answered, tabSwitches: s.tabSwitches, awaySec: s.awaySec, reopens: s.reopens, copyTries: s.copyTries, exits: s.exits, status: abandoned ? "لم يكمل" : why === "locked" ? "اتقفل بعد " + MAX_EXITS + " مرات خروج" : "مكتمل",
       perSection: Object.keys(per).map(function (k) { return { n: +k, name: lessonName(s.unit, k), r: per[k].r, t: per[k].t }; }),
       wrong: wrongIds.join(","), device: /Mobi|Android|iPhone/i.test(navigator.userAgent) ? "Mobile" : "Desktop",
       startedAt: new Date(s.started).toISOString(), finishedAt: new Date(s.ended).toISOString()
@@ -465,6 +477,8 @@
     delItem(STATE_KEY);
     if (abandoned) { flushQueue(); return; }
     renderResult(s, payload, per, wrongIds);
+    $("lockNote").classList.toggle("hidden", why !== "locked");
+    $("lockNote").textContent = "الامتحان اتقفل واتسلّم لوحده لأنك خرجت منه " + MAX_EXITS + " مرات.";
     var st = $("sendStatus");
     if (!CFG.SHEET_URL) { st.textContent = "نسخة تجربة: إرسال النتيجة لسه مش متوصل"; st.className = "send-status"; return; }
     st.textContent = "جاري إرسال نتيجتك..."; st.className = "send-status";
@@ -557,4 +571,13 @@
   window.addEventListener("beforeunload", function (e) {
     if (state && !state.finished && $("screen-quiz").classList.contains("active")) { e.preventDefault(); e.returnValue = ""; }
   });
+
+  // an open exam comes back by itself; a tab that crashed looks busy for a few seconds, so try again
+  if (unfinished()) {
+    resumeExam();
+    var tries = 0, again = setInterval(function () {
+      if (++tries > 5 || inExam() || !unfinished() || !$("screen-home").classList.contains("active")) { clearInterval(again); return; }
+      resumeExam();
+    }, 2000);
+  }
 })();
