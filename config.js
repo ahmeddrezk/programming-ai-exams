@@ -3,7 +3,7 @@
    ============================================================ */
 window.PAI_CONFIG = {
   // لينك الـ Web App بتاع Google Apps Script (بيبعت النتيجة على الإيميل ويسجلها في الشيت)
-  SHEET_URL: "",
+  SHEET_URL: "https://script.google.com/macros/s/AKfycbyUEKP1aQPnQUPy-C69bghwoANwClCq7fxGn0K_LceMfKZ4RwuHvcwFVfZqFJQeYJKdCg/exec",
 
   // الوحدات: عشان تفتح وحدة، ضيف ملف أسئلتها في data/ وخلي open: true
   UNITS: [
