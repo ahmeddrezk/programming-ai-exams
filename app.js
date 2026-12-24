@@ -1,0 +1,545 @@
+(function () {
+  "use strict";
+  var CFG = window.PAI_CONFIG || {};
+  var TIMERS = CFG.TIMERS || { tf: 30, mcq: 60, long: 90 };
+  var STATE_KEY = "pai_state_v1";
+  var HISTORY_KEY = "pai_history_v1";
+  var QUEUE_KEY = "pai_queue_v1";
+  var UNITS = CFG.UNITS || [];
+  var BANKS = {};      // decoded banks by unit number
+  var TYPE_NAMES = { mcq: "اختيار من متعدد", tf: "صح أم خطأ" };
+  var LETTERS = ["أ", "ب", "جـ", "د"];
+
+  // ---------- helpers ----------
+  function $(id) { return document.getElementById(id); }
+  function decodeBank(s) {
+    var key = "PAI-AhmedRezk-2027", bin = atob(s), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i) ^ key.charCodeAt(i % key.length);
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function toLatinDigits(s) {
+    return String(s).replace(/[٠-٩]/g, function (d) { return "٠١٢٣٤٥٦٧٨٩".indexOf(d); })
+      .replace(/[۰-۹]/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹".indexOf(d); });
+  }
+  function fmtTime(sec) {
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m + ":" + (s < 10 ? "0" : "") + s;
+  }
+  function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
+  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function getItem(k) { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }
+  function setItem(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function delItem(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  // text with `latin terms` -> safe nodes, each term isolated left-to-right
+  function rich(el, text) {
+    el.textContent = "";
+    String(text).split("`").forEach(function (part, i) {
+      if (!part) return;
+      if (i % 2) { var b = document.createElement("bdi"); b.dir = "ltr"; b.className = "term"; b.textContent = part; el.appendChild(b); }
+      else el.appendChild(document.createTextNode(part));
+    });
+  }
+  function unitInfo(n) { return UNITS.filter(function (u) { return u.n === n; })[0] || { n: n, title: "الوحدة " + n }; }
+  function lessonName(unit, s) { return ((CFG.LESSONS || {})[unit] || {})[s] || ""; }
+  function bankOf(n) {
+    if (!BANKS[n] && window.PAI_BANKS && window.PAI_BANKS[n]) BANKS[n] = decodeBank(window.PAI_BANKS[n]);
+    return BANKS[n] || [];
+  }
+  function limitOf(q) { return (q.long && TIMERS.long) || TIMERS[q.type] || 60; }
+  var toastTimer;
+  function toast(msg, warn) {
+    var t = $("toast"); t.textContent = msg; t.className = "toast show" + (warn ? " warn" : "");
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.className = "toast" + (warn ? " warn" : ""); }, 3200);
+  }
+  function show(screen) {
+    document.querySelectorAll(".screen").forEach(function (s) { s.classList.remove("active"); });
+    $("screen-" + screen).classList.add("active");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  var unit = 1;       // selected unit
+  var state = null;   // current attempt
+  var tick = null;
+
+  // ---------- theme ----------
+  $("themeBtn").addEventListener("click", function () {
+    var cur = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", cur);
+    setItem("pai_theme", cur);
+  });
+
+  // ---------- footer ----------
+  var ICONS = {
+    facebook: '<path d="M14 8h3V4h-3c-2.8 0-4.5 1.8-4.5 4.6V11H7v4h2.5v9h4v-9h3l.5-4h-3.5V8.8c0-.5.3-.8.5-.8z"/>',
+    linkedin: '<path d="M4.98 3.5A2.5 2.5 0 1 1 5 8.5a2.5 2.5 0 0 1-.02-5zM3 9.5h4V21H3zM9.5 9.5h3.8v1.6h.1c.5-1 1.8-2 3.8-2 4 0 4.8 2.6 4.8 6V21h-4v-5.2c0-1.2 0-2.8-1.7-2.8s-2 1.3-2 2.7V21h-4z"/>',
+    github: '<path d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.9 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .5z"/>',
+    whatsapp: '<path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.2c-.2.6-1.3 1.2-1.8 1.3-.5 0-1 .2-3.3-.7-2.8-1.1-4.5-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.4c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.4 2.4 1.5.3.2.5.1.6 0l.9-1c.2-.3.4-.2.7-.1l2 1c.3.1.5.2.5.3.1.1.1.7-.2 1.5z"/>',
+    telegram: '<path d="M21.9 4.3 18.7 19.4c-.2 1-.9 1.3-1.7.8l-4.8-3.5-2.3 2.2c-.3.3-.5.5-1 .5l.3-4.9 8.9-8c.4-.3-.1-.5-.6-.2L6.5 13.2 1.8 11.7c-1-.3-1-1 .2-1.5l18.4-7.1c.9-.3 1.6.2 1.5 1.2z"/>',
+    youtube: '<path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12 31 31 0 0 0 1 16.8a3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.8 15.1V8.9l5.8 3.1z"/>',
+    instagram: '<path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 8.2a3.2 3.2 0 1 1 0-6.4 3.2 3.2 0 0 1 0 6.4zM17.3 5.5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zM12 2.2c-2.7 0-3 0-4 .1-3.6.2-5.6 2.2-5.8 5.8-.1 1-.1 1.3-.1 4s0 3 .1 4c.2 3.6 2.2 5.6 5.8 5.8 1 .1 1.3.1 4 .1s3 0 4-.1c3.6-.2 5.6-2.2 5.8-5.8.1-1 .1-1.3.1-4s0-3-.1-4c-.2-3.6-2.2-5.6-5.8-5.8-1-.1-1.3-.1-4-.1zm0 1.8c2.6 0 2.9 0 4 .1 2.6.1 3.8 1.4 3.9 3.9.1 1 .1 1.3.1 4s0 2.9-.1 4c-.1 2.5-1.3 3.8-3.9 3.9-1 .1-1.4.1-4 .1s-2.9 0-4-.1c-2.6-.1-3.8-1.4-3.9-3.9-.1-1-.1-1.4-.1-4s0-2.9.1-4C4.2 5.4 5.4 4.2 8 4.1c1-.1 1.4-.1 4-.1z"/>',
+    email: '<path d="M2 5.5A1.5 1.5 0 0 1 3.5 4h17A1.5 1.5 0 0 1 22 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 18.5zm2 .9v.3l8 5.3 8-5.3v-.3zm16 2.7-7.4 4.9a1 1 0 0 1-1.2 0L4 9.1V18h16z"/>'
+  };
+  (function buildFooter() {
+    
+    var links = CFG.LINKS || {}, box = $("socials");
+    Object.keys(ICONS).forEach(function (k) {
+      var url = links[k];
+      if (!url) return;
+      if (k === "email" && url.indexOf("mailto:") !== 0) url = "mailto:" + url;
+      if (k === "whatsapp" && /^\+?\d+$/.test(url)) url = "https://wa.me/" + url.replace("+", "");
+      var a = document.createElement("a");
+      a.href = url; a.target = "_blank"; a.rel = "noopener"; a.title = k; a.setAttribute("aria-label", k);
+      a.innerHTML = '<svg viewBox="0 0 24 24">' + ICONS[k] + "</svg>";
+      box.appendChild(a);
+    });
+  })();
+
+  // ---------- anti-copy ----------
+  ["copy", "cut", "contextmenu", "selectstart", "dragstart"].forEach(function (ev) {
+    document.addEventListener(ev, function (e) {
+      if (e.target && e.target.tagName === "INPUT") return;
+      e.preventDefault();
+      if (ev === "copy" || ev === "cut") copyTry();
+    });
+  });
+  function inExam() { return !!(state && !state.finished && $("screen-quiz").classList.contains("active")); }
+  var lastCopy = 0;
+  function copyTry() {
+    toast("النسخ والتصوير مقفولين في الامتحان", true);
+    if (!inExam() || Date.now() - lastCopy < 800) return;   // one try can raise two events
+    lastCopy = Date.now(); state.copyTries++; save(STATE_KEY, state);
+  }
+  document.addEventListener("keyup", function (e) { if (e.key === "PrintScreen") copyTry(); });
+  document.addEventListener("keydown", function (e) {
+    var k = (e.key || "").toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && ["c", "x", "a", "p", "s", "u"].indexOf(k) > -1 && !(e.target.tagName === "INPUT" && k !== "p" && k !== "s" && k !== "u")) {
+      e.preventDefault();
+      if (["c", "x", "p", "s"].indexOf(k) > -1) copyTry();
+    }
+    if (k === "f12" || ((e.ctrlKey || e.metaKey) && e.shiftKey && ["i", "j", "c"].indexOf(k) > -1)) e.preventDefault();
+  });
+
+  // ---------- question selection ----------
+  function pickQuestions(n) {
+    return shuffle(bankOf(n).slice()).map(function (q) {
+      var idx = q.options.map(function (_, i) { return i; });
+      return { id: q.id, order: q.type === "tf" ? idx : shuffle(idx) };
+    });
+  }
+  function bankQ(id, n) {
+    var b = bankOf(n || (state && state.unit) || unit);
+    for (var i = 0; i < b.length; i++) if (b[i].id === id) return b[i];
+  }
+  function estMinutes(n) {
+    var s = 0; bankOf(n).forEach(function (q) { s += limitOf(q); });
+    return Math.round(s / 60);
+  }
+
+  // ---------- results sheet (Google Apps Script) ----------
+  function remoteAttemptCount(id, n) {
+    if (!CFG.SHEET_URL) return Promise.resolve(null);
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var to = setTimeout(function () { ctrl && ctrl.abort(); }, 6000);
+    return fetch(CFG.SHEET_URL + "?action=count&id=" + encodeURIComponent(id) + "&unit=" + n, { signal: ctrl && ctrl.signal })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { clearTimeout(to); return typeof j.count === "number" ? j.count : null; })
+      .catch(function () { clearTimeout(to); return null; });
+  }
+  function sendResult(payload) {
+    if (!CFG.SHEET_URL) return Promise.resolve("nourl");
+    return fetch(CFG.SHEET_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    }).then(function (r) { return r.json(); })
+      .then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || "not saved"); return "ok"; });
+  }
+  function flushQueue() {
+    var q = load(QUEUE_KEY, []);
+    if (!q.length || !CFG.SHEET_URL) return;
+    var item = q[0];
+    sendResult(item).then(function () {
+      var rest = load(QUEUE_KEY, []).filter(function (x) { return x.uid !== item.uid; });
+      save(QUEUE_KEY, rest); if (rest.length) flushQueue();
+    }).catch(function () {});
+  }
+  window.addEventListener("online", flushQueue);
+  flushQueue();
+
+  // ---------- login ----------
+  var pending = null; // {name,id,attempt}
+  function localAttempts(id, n) { return load(HISTORY_KEY, []).filter(function (h) { return h.id === id && h.unit === n; }).length; }
+
+  $("inId").addEventListener("input", function () {
+    var v = toLatinDigits(this.value).replace(/\D/g, "").replace(/^0?020?(?=1\d{9})|^20(?=1\d{9})/, "0").slice(0, 11);
+    if (this.value !== v) this.value = v;
+  });
+
+  $("loginForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var name = $("inName").value.trim().replace(/\s+/g, " ");
+    var id = toLatinDigits($("inId").value).replace(/\D/g, "");
+    var ok = true;
+    $("errName").textContent = ""; $("errId").textContent = "";
+    $("inName").classList.remove("invalid"); $("inId").classList.remove("invalid");
+    if (name.split(" ").length < 3 || name.length < 8) {
+      $("errName").textContent = "اكتب اسمك الثلاثي على الأقل"; $("inName").classList.add("invalid"); ok = false;
+    }
+    if (!/^01[0125]\d{8}$/.test(id)) {
+      $("errId").textContent = id.length === 11 ? "الرقم لازم يبدأ بـ 010 أو 011 أو 012 أو 015" : "رقم الموبايل لازم يكون 11 رقم (دلوقتي " + id.length + ")"; $("inId").classList.add("invalid"); ok = false;
+    }
+    if (!ok) { $("loginForm").classList.add("shake"); setTimeout(function () { $("loginForm").classList.remove("shake"); }, 400); return; }
+
+    var btn = $("loginBtn"); btn.disabled = true; btn.querySelector("span").textContent = "لحظة...";
+    remoteAttemptCount(id, unit).then(function (remote) {
+      btn.disabled = false; btn.querySelector("span").textContent = "متابعة";
+      var prev = Math.max(remote == null ? 0 : remote, localAttempts(id, unit));
+      pending = { name: name, id: id, attempt: prev + 1 };
+      setItem("pai_last_name", name); setItem("pai_last_id", id);
+      $("unitPill").textContent = unitInfo(unit).title;
+      $("helloName").textContent = name.split(" ")[0];
+      var pill = $("attemptPill");
+      var ord = ["الأولى", "التانية", "التالتة", "الرابعة", "الخامسة", "السادسة", "السابعة", "التامنة", "التاسعة", "العاشرة"];
+      pill.textContent = "دي محاولتك " + (ord[prev] || ("رقم " + (prev + 1)));
+      pill.classList.toggle("repeat", prev > 0);
+      if (prev > 0) toast("الرقم دا امتحن الوحدة دي قبل كدا. دي محاولتك رقم " + (prev + 1), true);
+      show("rules");
+    });
+  });
+  $("backBtn").addEventListener("click", function () { show("login"); });
+
+  function openLogin(n) {
+    unit = n;
+    var bank = bankOf(n), lessons = {};
+    bank.forEach(function (q) { lessons[q.s] = 1; });
+    $("loginUnit").textContent = unitInfo(n).title;
+    $("statQ").textContent = bank.length;
+    $("statL").textContent = Object.keys(lessons).length;
+    $("statT").textContent = estMinutes(n);
+    $("inName").value = getItem("pai_last_name");
+    $("inId").value = getItem("pai_last_id");
+    show("login");
+  }
+  $("ruleTime").innerHTML = "كل سؤال ليه وقت لوحده: الصح والغلط <b>" + TIMERS.tf + " ثانية</b>، والاختيارات <b>" + TIMERS.mcq + " ثانية</b>، ولو نص السؤال طويل <b>" + TIMERS.long + " ثانية</b>.";
+
+  // ---------- home: units ----------
+  var LOCK = '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  UNITS.forEach(function (u) {
+    var ready = u.open && bankOf(u.n).length > 0, b = document.createElement("button");
+    b.type = "button"; b.className = "unit" + (ready ? "" : " locked"); b.disabled = !ready;
+    b.innerHTML = '<span class="u-num"></span><span class="u-title"></span><span class="u-info"></span><span class="u-go"></span>';
+    if (ready) b.querySelector(".u-num").textContent = u.n; else b.querySelector(".u-num").innerHTML = LOCK;
+    b.querySelector(".u-title").textContent = u.title;
+    b.querySelector(".u-info").textContent = ready ? bankOf(u.n).length + " سؤال" : "لسه مقفولة";
+    b.querySelector(".u-go").textContent = ready ? "ابدأ" : "قريباً";
+    if (ready) b.addEventListener("click", function () { openLogin(u.n); });
+    $("units").appendChild(b);
+  });
+  $("toUnitsBtn").addEventListener("click", goHome);
+  $("homeBtn").addEventListener("click", goHome);
+  function goHome() { checkResume(); show("home"); }
+
+  // resume
+  function unfinished() {
+    var s = load(STATE_KEY, null);
+    return s && !s.finished && s.list && s.cur < s.list.length && bankOf(s.unit).length ? s : null;
+  }
+  function closeUnfinished() {   // an attempt left in the middle is still reported
+    var s = unfinished();
+    if (s) finishAttempt(s, true);
+    delItem(STATE_KEY); state = null; $("resumeBox").classList.add("hidden");
+  }
+  function checkResume() {
+    var s = unfinished();
+    $("resumeBox").classList.toggle("hidden", !s);
+    if (s) $("resumeInfo").textContent = unitInfo(s.unit).title + " · " + s.name + " · سؤال " + (s.cur + 1) + " من " + s.list.length;
+  }
+  checkResume();
+  $("resumeBtn").addEventListener("click", function () {
+    state = unfinished(); if (!state) { checkResume(); return; }
+    unit = state.unit;
+    state.reopens++;
+    logExit("قفل الصفحة أو حدّثها", state.lastSeen ? Math.round((Date.now() - state.lastSeen) / 1000) : 0);
+    $("resumeBox").classList.add("hidden");
+    setupWatermark(); show("quiz"); renderQuestion(true);
+  });
+  $("discardBtn").addEventListener("click", closeUnfinished);
+
+  // ---------- quiz ----------
+  $("startBtn").addEventListener("click", function () {
+    closeUnfinished();
+    var list = pickQuestions(unit);
+    state = {
+      unit: unit,
+      uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+      name: pending.name, id: pending.id, attempt: pending.attempt,
+      list: list, cur: 0, answers: {}, score: 0, started: Date.now(), tabSwitches: 0, awaySec: 0, reopens: 0, copyTries: 0, exits: [], lastSeen: Date.now(),
+      qStart: null, phase: "answer", finished: false
+    };
+    save(STATE_KEY, state);
+    setupWatermark(); show("quiz"); renderQuestion(false);
+  });
+
+  function setupWatermark() {
+    var w = $("watermark"), txt = state.name + " · " + state.id, html = "";
+    for (var i = 0; i < 40; i++) html += "<span>" + txt.replace(/</g, "") + "</span>";
+    w.innerHTML = html;
+  }
+
+  var selected = null;
+  function renderQuestion(resuming) {
+    clearInterval(tick);
+    var item = state.list[state.cur], q = bankQ(item.id), total = state.list.length;
+    $("qNum").textContent = state.cur + 1; $("qTotal").textContent = total;
+    $("liveScore").textContent = state.score;
+    $("progressBar").style.width = (state.cur / total * 100) + "%";
+    $("qSection").textContent = "الدرس " + q.s + " · " + lessonName(state.unit, q.s);
+    $("qType").textContent = TYPE_NAMES[q.type];
+    rich($("qText"), q.q);
+    var box = $("options"); box.innerHTML = "";
+    item.order.forEach(function (orig, pos) {
+      var b = document.createElement("button");
+      b.className = "opt" + (q.type === "tf" ? " tf" : ""); b.type = "button"; b.dataset.orig = orig;
+      b.innerHTML = '<span class="l">' + LETTERS[pos] + '</span><span class="t"></span>';
+      if (q.type === "tf") b.querySelector(".l").textContent = orig === 0 ? "✓" : "✗";
+      rich(b.querySelector(".t"), q.options[orig]);
+      b.addEventListener("click", function () { choose(orig); });
+      box.appendChild(b);
+    });
+    $("feedback").classList.add("hidden");
+    $("confirmBtn").classList.remove("hidden"); $("nextBtn").classList.add("hidden");
+    selected = null; $("confirmBtn").disabled = true;
+
+    var limit = limitOf(q);
+    if (!resuming || !state.qStart || state.phase !== "answer") { state.qStart = Date.now(); state.phase = "answer"; }
+    if (state.phase === "answer" && state.answers[item.id]) state.phase = "review";
+    save(STATE_KEY, state);
+    if (state.phase === "review") { showFeedback(); return; }
+    startTimer(limit);
+  }
+
+  function startTimer(limit) {
+    var ring = $("timerRing"), C = 119.4;
+    function upd() {
+      var left = Math.max(0, limit - Math.floor((Date.now() - state.qStart) / 1000));
+      $("timerText").textContent = left;
+      ring.style.strokeDashoffset = C * (1 - left / limit);
+      $("timer").className = "timer" + (left <= 5 ? " danger" : left <= Math.max(10, limit * 0.25) ? " warn" : "");
+      if (left <= 0) { clearInterval(tick); submitAnswer(null); }
+    }
+    upd(); tick = setInterval(upd, 250);
+  }
+
+  function choose(orig) {
+    if (state.phase !== "answer") return;
+    selected = orig;
+    document.querySelectorAll(".opt").forEach(function (b) { b.classList.toggle("sel", +b.dataset.orig === orig); });
+    $("confirmBtn").disabled = false;
+  }
+  $("confirmBtn").addEventListener("click", function () { if (selected !== null) submitAnswer(selected); });
+
+  function submitAnswer(choice) {
+    if (state.phase !== "answer") return;
+    clearInterval(tick);
+    var item = state.list[state.cur], q = bankQ(item.id);
+    var correct = choice !== null && choice === q.answer;
+    state.answers[item.id] = { c: choice, ok: correct, t: Math.round((Date.now() - state.qStart) / 1000) };
+    if (correct) state.score++;
+    state.phase = "review";
+    save(STATE_KEY, state);
+    $("liveScore").textContent = state.score;
+    if (navigator.vibrate) navigator.vibrate(correct ? 30 : [40, 60, 40]);
+    showFeedback();
+  }
+
+  function showFeedback() {
+    var item = state.list[state.cur], q = bankQ(item.id), a = state.answers[item.id];
+    document.querySelectorAll(".opt").forEach(function (b) {
+      var o = +b.dataset.orig; b.disabled = true; b.classList.remove("sel");
+      if (o === q.answer) b.classList.add("right");
+      else if (a && o === a.c) b.classList.add("wrong");
+      else b.classList.add("dim");
+    });
+    var fb = $("feedback");
+    fb.className = "feedback " + (a && a.ok ? "ok" : "bad");
+    $("fbTitle").textContent = a && a.ok ? "إجابة صح 🎉" : (a && a.c === null ? "الوقت خلص ⏰" : "إجابة غلط");
+    rich($("fbExp"), q.exp);
+    $("confirmBtn").classList.add("hidden");
+    var nb = $("nextBtn"); nb.classList.remove("hidden");
+    nb.textContent = state.cur + 1 >= state.list.length ? "عرض النتيجة" : "السؤال التالي";
+    if (a && !a.ok) $("qCard").classList.add("shake");
+    setTimeout(function () { $("qCard").classList.remove("shake"); }, 400);
+    $("timerText").textContent = "✓";
+    $("timer").className = "timer";
+    setTimeout(function () { fb.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, 50);
+  }
+
+  $("nextBtn").addEventListener("click", function () {
+    state.cur++;
+    state.phase = "answer"; state.qStart = null;
+    if (state.cur >= state.list.length) { finishAttempt(state, false); return; }
+    save(STATE_KEY, state);
+    renderQuestion(false);
+  });
+
+  // keyboard shortcuts
+  document.addEventListener("keydown", function (e) {
+    if (!$("screen-quiz").classList.contains("active") || e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = e.key.toUpperCase(), pos = "1234".indexOf(k);
+        var opts = document.querySelectorAll(".opt");
+    if (pos > -1 && opts[pos] && state.phase === "answer") { choose(+opts[pos].dataset.orig); e.preventDefault(); }
+    if (k === "ENTER") {
+      e.preventDefault();
+      if (state.phase === "answer" && selected !== null) submitAnswer(selected);
+      else if (state.phase === "review") $("nextBtn").click();
+    }
+  });
+
+  // ---------- leaving the exam ----------
+  // Counted once per exit: tab/app switch (hidden), or another window in front for over 1.5 s (blur).
+  var away = null, blurTimer = null, unloading = false;
+  function logExit(what, sec) {
+    state.awaySec += sec;
+    if (state.exits.length < 30) state.exits.push({ q: state.cur + 1, sec: sec, what: what });
+    save(STATE_KEY, state);
+  }
+  function leave(what, at) {
+    clearTimeout(blurTimer);
+    if (away || unloading || !inExam()) return;
+    away = { at: at || Date.now(), what: what }; state.tabSwitches++; state.lastSeen = Date.now(); save(STATE_KEY, state);
+  }
+  function back() {
+    clearTimeout(blurTimer);
+    if (!away || document.hidden) return;
+    var a = away; away = null;
+    if (!inExam()) return;
+    logExit(a.what, Math.round((Date.now() - a.at) / 1000));
+    setTimeout(function () { if (state) toast("⚠️ خرجت من الامتحان (" + state.tabSwitches + " مرة) — دا بيتسجل وبيوصل للمهندس أحمد", true); }, 300);
+  }
+  document.addEventListener("visibilitychange", function () { if (document.hidden) leave("غيّر التاب أو خرج من المتصفح"); else back(); });
+  window.addEventListener("blur", function () {
+    var at = Date.now(); clearTimeout(blurTimer);
+    blurTimer = setTimeout(function () { if (!document.hasFocus()) leave("فتح نافذة أو برنامج تاني", at); }, 1500);
+  });
+  window.addEventListener("focus", back);
+  window.addEventListener("pagehide", function () { unloading = true; if (inExam()) { state.lastSeen = Date.now(); save(STATE_KEY, state); } });
+  window.addEventListener("pageshow", function () { unloading = false; });
+
+  // ---------- result ----------
+  function finishAttempt(s, abandoned) {
+    clearInterval(tick);
+    if (away && s === state) { var a0 = away; away = null; logExit(a0.what, Math.round((Date.now() - a0.at) / 1000)); }
+    s.finished = true; s.ended = abandoned ? (s.lastSeen || Date.now()) : Date.now();
+    var total = s.list.length, answered = Object.keys(s.answers).length;
+    var per = {};
+    s.list.forEach(function (it) {
+      var q = bankQ(it.id, s.unit), a = s.answers[it.id];
+      per[q.s] = per[q.s] || { r: 0, t: 0 }; per[q.s].t++; if (a && a.ok) per[q.s].r++;
+    });
+    var wrongIds = s.list.filter(function (it) { var a = s.answers[it.id]; return !(a && a.ok); }).map(function (it) { return it.id; });
+    var timeouts = s.list.filter(function (it) { var a = s.answers[it.id]; return a && a.c === null; }).length;
+    var durSec = Math.round((s.ended - s.started) / 1000);
+    var payload = {
+      uid: s.uid, unit: s.unit, unitTitle: unitInfo(s.unit).title, name: s.name, id: s.id, attempt: s.attempt, score: s.score, total: total,
+      percent: Math.round(s.score / total * 1000) / 10, durationSec: durSec, duration: fmtTime(durSec),
+      answered: answered, timeouts: timeouts, tabSwitches: s.tabSwitches, awaySec: s.awaySec, reopens: s.reopens, copyTries: s.copyTries, exits: s.exits, status: abandoned ? "لم يكمل" : "مكتمل",
+      perSection: Object.keys(per).map(function (k) { return { n: +k, name: lessonName(s.unit, k), r: per[k].r, t: per[k].t }; }),
+      wrong: wrongIds.join(","), device: /Mobi|Android|iPhone/i.test(navigator.userAgent) ? "Mobile" : "Desktop",
+      startedAt: new Date(s.started).toISOString(), finishedAt: new Date(s.ended).toISOString()
+    };
+    var hist = load(HISTORY_KEY, []); hist.push({ id: s.id, unit: s.unit, score: s.score, total: total, at: s.ended }); save(HISTORY_KEY, hist);
+    var q = load(QUEUE_KEY, []); q.push(payload); save(QUEUE_KEY, q);
+    delItem(STATE_KEY);
+    if (abandoned) { flushQueue(); return; }
+    renderResult(s, payload, per, wrongIds);
+    var st = $("sendStatus");
+    if (!CFG.SHEET_URL) { st.textContent = "نسخة تجربة: إرسال النتيجة لسه مش متوصل"; st.className = "send-status"; return; }
+    st.textContent = "جاري إرسال نتيجتك..."; st.className = "send-status";
+    sendResult(payload).then(function () {
+      save(QUEUE_KEY, load(QUEUE_KEY, []).filter(function (x) { return x.uid !== payload.uid; }));
+      st.textContent = "✓ نتيجتك وصلت للمهندس أحمد"; st.className = "send-status ok";
+    }).catch(function () {
+      st.textContent = "النتيجة لسه ما اتبعتتش. هي محفوظة على جهازك وهتتبعت لوحدها لما تفتح الموقع والنت شغال"; st.className = "send-status bad";
+    });
+  }
+
+  function renderResult(s, p, per, wrongIds) {
+    show("result");
+    var pct = p.percent;
+    $("resName").textContent = s.name + " · " + s.id;
+    $("resUnit").textContent = unitInfo(s.unit).title;
+    $("resScore").textContent = s.score + " / " + p.total;
+    $("resAttempt").textContent = s.attempt;
+    $("resTime").textContent = p.duration;
+    $("resRight").textContent = s.score;
+    $("resWrong").textContent = p.total - s.score;
+    var grade = pct >= 85 ? "ممتاز 🏆" : pct >= 75 ? "جيد جداً 🌟" : pct >= 65 ? "جيد 👍" : pct >= 50 ? "مقبول 🙂" : "محتاج مراجعة 📚";
+    $("resGrade").textContent = grade;
+    var C = 326.7, ring = $("resRing");
+    ring.style.stroke = pct >= 75 ? "var(--ok)" : pct >= 50 ? "var(--primary-text)" : "var(--bad)";
+    var n = 0, step = Math.max(1, Math.round(pct / 40));
+    var anim = setInterval(function () { n = Math.min(pct, n + step); $("resPct").textContent = Math.round(n) + "%"; if (n >= pct) clearInterval(anim); }, 30);
+    setTimeout(function () { ring.style.strokeDashoffset = C * (1 - pct / 100); }, 80);
+
+    var bars = $("secBars"); bars.innerHTML = "";
+    var weakest = null;
+    Object.keys(per).sort(function (a, b) { return a - b; }).forEach(function (k) {
+      var v = per[k], pc = Math.round(v.r / v.t * 100);
+      if (!weakest || pc < weakest.pc) weakest = { k: k, pc: pc };
+      var d = document.createElement("div"); d.className = "sb";
+      d.innerHTML = '<span class="n"></span><span class="v"></span><div class="bar"><i></i></div>';
+      d.querySelector(".n").textContent = "الدرس " + k + " · " + lessonName(s.unit, k);
+      d.querySelector(".v").textContent = v.r + "/" + v.t;
+      var bar = d.querySelector("i");
+      bar.style.background = pc >= 75 ? "var(--ok)" : pc >= 50 ? "var(--primary-text)" : "var(--bad)";
+      bars.appendChild(d);
+      setTimeout(function () { bar.style.width = pc + "%"; }, 120);
+    });
+    $("resTip").textContent = weakest && weakest.pc < 100
+      ? "💡 ركّز في المذاكرة على الدرس " + weakest.k + " (" + lessonName(s.unit, weakest.k) + ")، دي أقل درجة عندك."
+      : "💯 ما شاء الله! قفلت كل الدروس.";
+
+    // review list
+    var rl = $("reviewList"); rl.innerHTML = ""; rl.classList.add("hidden");
+    $("reviewBtn").textContent = wrongIds.length ? "راجع أخطائك (" + wrongIds.length + ")" : "مفيش أخطاء 🎉";
+    $("reviewBtn").disabled = !wrongIds.length;
+    wrongIds.forEach(function (id, i) {
+      var q = bankQ(id, s.unit), a = s.answers[id], d = document.createElement("div"); d.className = "rv";
+      d.innerHTML = '<span class="chip soft"></span><div class="rq"></div>' +
+        '<div class="ans bad"></div><div class="ans ok"></div><div class="exp"></div>';
+      d.querySelector(".chip").textContent = "الدرس " + q.s + " · " + TYPE_NAMES[q.type];
+      rich(d.querySelector(".rq"), (i + 1) + ". " + q.q);
+      rich(d.querySelector(".ans.bad"), "✗ إجابتك: " + (a && a.c !== null && a.c !== undefined ? q.options[a.c] : "الوقت خلص من غير إجابة"));
+      rich(d.querySelector(".ans.ok"), "✓ الصح: " + q.options[q.answer]);
+      rich(d.querySelector(".exp"), q.exp);
+      rl.appendChild(d);
+    });
+    if (pct >= 75) confetti();
+  }
+  $("reviewBtn").addEventListener("click", function () { $("reviewList").classList.toggle("hidden"); });
+  $("againBtn").addEventListener("click", function () { openLogin(unit); });
+
+  // confetti
+  function confetti() {
+    var cv = $("confetti"), ctx = cv.getContext("2d"), W = cv.width = cv.offsetWidth, H = cv.height = cv.offsetHeight;
+    var cols = ["#1877F2", "#4599FF", "#0A66C2", "#22C55E", "#FBBF24", "#F472B6"], ps = [];
+    for (var i = 0; i < 140; i++) ps.push({ x: Math.random() * W, y: -20 - Math.random() * H * .5, r: 4 + Math.random() * 5, c: cols[i % cols.length], vy: 2 + Math.random() * 3, vx: -1.5 + Math.random() * 3, a: Math.random() * 6 });
+    var frames = 0;
+    (function draw() {
+      ctx.clearRect(0, 0, W, H);
+      ps.forEach(function (p) { p.y += p.vy; p.x += p.vx; p.a += .1; ctx.fillStyle = p.c; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillRect(-p.r / 2, -p.r / 2, p.r, p.r * .6); ctx.restore(); });
+      if (++frames < 220) requestAnimationFrame(draw); else ctx.clearRect(0, 0, W, H);
+    })();
+  }
+
+  // warn before leaving mid-exam
+  window.addEventListener("beforeunload", function (e) {
+    if (state && !state.finished && $("screen-quiz").classList.contains("active")) { e.preventDefault(); e.returnValue = ""; }
+  });
+})();

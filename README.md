@@ -1,0 +1,55 @@
+<p align="center"><img src="docs/banner.svg" alt="امتحانات البرمجة والذكاء الاصطناعي" width="100%"></p>
+
+<p align="center">
+  <a href="https://ahmeddrezk.github.io/programming-ai-exams/"><img src="https://img.shields.io/badge/▶_Start_the_exam-1877F2?style=for-the-badge" alt="Start the exam"></a>
+</p>
+
+<div dir="rtl" align="right">
+
+### 👋 أهلًا بيك
+
+امتحانات تفاعلية على وحدات مادة **البرمجة والذكاء الاصطناعي** للصف الثاني الثانوي، الترم الأول.
+
+**🔗 لينك الامتحان:** https://ahmeddrezk.github.io/programming-ai-exams/
+
+| الوحدة | الحالة | الأسئلة |
+| --- | --- | :---: |
+| الوحدة الأولى | ✅ متاحة | 50 |
+| الوحدة الثانية | 🔒 قريباً | |
+| الوحدة الثالثة | 🔒 قريباً | |
+| الوحدة الرابعة | 🔒 قريباً | |
+
+### ✨ المميزات
+
+- 🔀 ترتيب الأسئلة والاختيارات بيتغير في كل محاولة
+- ⏱️ تايمر لكل سؤال: 30 ثانية للصح والغلط، و60 للاختيارات، و90 للسؤال الطويل
+- ✅ تصحيح فوري مع شرح قصير بعد كل سؤال
+- 📊 درجة لكل درس ومراجعة للأخطاء في الآخر
+- 🌗 وضع فاتح وغامق، وشغال على الموبايل واللابتوب
+- 🔄 لو الصفحة اتقفلت تقدر تكمّل من نفس السؤال
+- 🛡️ الخروج من الصفحة ومحاولات النسخ بتتعد
+
+</div>
+
+<p align="center">
+  <img src="docs/home-light.png" width="270" alt="اختيار الوحدة">&nbsp;
+  <img src="docs/question-light.png" width="270" alt="شاشة السؤال">
+</p>
+<p align="center"><img src="docs/home-dark.png" width="780" alt="الوضع الغامق"></p>
+
+<details dir="rtl">
+<summary><b>🛠️ للمدرس: الإعداد</b></summary>
+
+- `config.js`: لينك النتائج، والوحدات المفتوحة، والتايمر، واللينكات.
+- `data/unit-1.js`: بنك أسئلة الوحدة الأولى.
+- `google-apps-script/Code.gs`: بيسجل النتيجة في Google Sheet ويبعتها على الإيميل. خطوات التركيب مكتوبة في أول الملف.
+- **فتح وحدة جديدة:** ضيف `data/unit-2.js` وسطر `<script>` ليه في `index.html`، وخلي `open: true` في `config.js`.
+
+</details>
+
+<h3 align="center">👨‍🏫 Made with care by Eng. Ahmed Rezk</h3>
+<p align="center">
+  <a href="https://wa.me/201286686528"><img src="https://img.shields.io/badge/WhatsApp-25D366?style=for-the-badge&logo=whatsapp&logoColor=white" alt="WhatsApp"></a>
+  <a href="https://www.linkedin.com/in/ahmed-rezk-ramadan"><img src="https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white" alt="LinkedIn"></a>
+  <a href="https://github.com/ahmeddrezk"><img src="https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub"></a>
+</p>

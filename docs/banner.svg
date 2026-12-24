@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B3A75"/><stop offset="1" stop-color="#1877F2"/></linearGradient>
+    <pattern id="d" width="26" height="26" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.6" fill="#fff" opacity=".10"/></pattern>
+  </defs>
+  <rect width="1200" height="300" rx="24" fill="url(#g)"/><rect width="1200" height="300" rx="24" fill="url(#d)"/>
+  <circle cx="120" cy="40" r="150" fill="#fff" opacity=".06"/>
+  <circle cx="1082" cy="132" r="48" fill="#fff"/>
+  <text x="1082" y="143" text-anchor="middle" font-family="Consolas,monospace" font-size="32" font-weight="700" fill="#1877F2">&lt;/&gt;</text>
+  <g font-family="Segoe UI,Tahoma,Arial,sans-serif" fill="#fff" direction="rtl">
+    <text x="1004" y="124" font-size="44" font-weight="700">امتحانات البرمجة والذكاء الاصطناعي</text>
+    <text x="1004" y="172" font-size="23" fill="#E8F1FB">الصف الثاني الثانوي · الترم الأول · 4 وحدات</text>
+    <text x="1004" y="232" font-size="19">تايمر لكل سؤال · تصحيح فوري وشرح · ترتيب مختلف كل محاولة</text>
+  </g>
+  <text x="60" y="270" font-family="Segoe UI,Arial,sans-serif" font-size="18" fill="#E8F1FB">by Eng. Ahmed Rezk</text>
+</svg>
