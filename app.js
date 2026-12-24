@@ -223,7 +223,7 @@
     $("inId").value = getItem("pai_last_id");
     show("login");
   }
-  $("ruleExits").innerHTML = "<b>ممنوع الخروج من الامتحان</b> (تغيير التاب، فتح برنامج تاني، قفل الصفحة أو تحديثها). في المرة رقم " + (MAX_EXITS - 1) + " هيظهرلك إنذار أخير، وفي المرة رقم <b>" + MAX_EXITS + " الامتحان بيتقفل ويتسلّم لوحده</b> بالإجابات اللي حليتها لحد وقتها.";
+  $("ruleExits").innerHTML = "<b>ممنوع الخروج من الامتحان</b> (تغيير التاب، فتح برنامج تاني، أو قفل الصفحة). في المرة رقم " + (MAX_EXITS - 1) + " هيظهرلك إنذار أخير، وفي المرة رقم <b>" + MAX_EXITS + " الامتحان بيتقفل ويتسلّم لوحده</b> بالإجابات اللي حليتها لحد وقتها.";
   $("ruleTime").innerHTML = "زمن الامتحان كله <b>" + Math.round(EXAM_SEC / 60) + " دقيقة</b>، والعداد بيبدأ أول ما تدوس ابدأ.";
 
   // ---------- home: units ----------
@@ -272,7 +272,7 @@
     delItem(STATE_KEY); state = null;
   }
   // opens the saved attempt on the question the student left; false if there is none
-  function resumeExam() {
+  function resumeExam(refreshed) {   // refreshed: the student only reloaded the page, which is not an exit
     var s = unfinished();
     if (!s) return false;
     if (busyElsewhere()) return true;
@@ -281,10 +281,11 @@
     if (!timeLeft(state)) { toast("وقت الامتحان خلص، واتسلّم لوحده", true); finishAttempt(state, "time"); return true; }
     var counted = state.awayAt, gone = counted || state.lastSeen;      // left first, then the page was closed: one exit
     state.awayAt = 0; own();
-    if (!counted) state.reopens++;
-    logExit("قفل الصفحة أو حدّثها", gone ? Math.round((Date.now() - gone) / 1000) : 0);
+    if (!counted && !refreshed) state.reopens++;
+    if (counted || !refreshed) logExit(counted ? "خرج من المتصفح" : "قفل الصفحة ورجع", gone ? Math.round((Date.now() - gone) / 1000) : 0);
     if (exitsLeft() <= 0) { finishAttempt(state, "locked"); return true; }
-    setupWatermark(); startQuiz(); warnExit();
+    setupWatermark(); startQuiz();
+    if (counted || !refreshed) warnExit();
     return true;
   }
 
@@ -574,7 +575,8 @@
 
   // an open exam comes back by itself; a tab that crashed looks busy for a few seconds, so try again
   if (unfinished()) {
-    resumeExam();
+    var nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
+    resumeExam(!!nav && nav.type === "reload");
     var tries = 0, again = setInterval(function () {
       if (++tries > 5 || inExam() || !unfinished() || !$("screen-home").classList.contains("active")) { clearInterval(again); return; }
       resumeExam();
