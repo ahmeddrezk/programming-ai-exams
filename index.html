@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 <script>
   // Apply saved theme before paint (no flash)
   (function () {
@@ -66,7 +66,7 @@
       <div class="stats-row">
         <div class="stat"><b id="statQ"></b><span>سؤال</span></div>
         <div class="stat"><b id="statL"></b><span>دروس</span></div>
-        <div class="stat"><b id="statT"></b><span>دقيقة بالكتير</span></div>
+        <div class="stat"><b id="statT"></b><span>دقيقة</span></div>
       </div>
       <form id="loginForm" novalidate autocomplete="on">
         <label class="field">
@@ -96,12 +96,12 @@
       <h2>قبل ما تبدأ</h2>
       <ul class="rules">
         <li><i>⏱</i><span id="ruleTime"></span></li>
-        <li><i>✅</i><span>اختار الإجابة وبعدين دوس <b>تأكيد</b>. بعد التأكيد مش هتقدر تغيّر.</span></li>
-        <li><i>💡</i><span>بعد كل سؤال هتشوف الإجابة الصح وشرح قصير.</span></li>
-        <li><i>⏭</i><span>مفيش رجوع لسؤال فات، ولو الوقت خلص السؤال بيتحسب غلط.</span></li>
+        <li><i>✏️</i><span>اتنقل بين الأسئلة براحتك، وتقدر <b>تغيّر إجابتك</b> في أي وقت قبل التسليم.</span></li>
+        <li><i>📝</i><span>التصحيح في الآخر: بعد ما تسلّم هتشوف <b>درجتك ومراجعة كل الأسئلة</b>.</span></li>
+        <li><i>⏭</i><span>لو الوقت خلص، الامتحان بيتسلّم لوحده. والسؤال اللي من غير إجابة بيتحسب غلط.</span></li>
         <li><i>👀</i><span>الخروج من الصفحة أو تغيير التاب ومحاولات النسخ <b>بتتعد وبتوصل للمهندس أحمد</b> مع نتيجتك.</span></li>
-        <li><i>🔄</i><span>لو النت فصل أو الصفحة اتقفلت، افتحها تاني وكمّل من نفس السؤال. الوقت بيفضل ماشي.</span></li>
-        <li><i>⌨️</i><span>على اللابتوب: الأزرار <b>1–4</b> للاختيار، و<b>Enter</b> للتأكيد والتالي.</span></li>
+        <li><i>🔄</i><span>لو النت فصل أو الصفحة اتقفلت، افتحها تاني وكمّل، وإجاباتك محفوظة. الوقت بيفضل ماشي.</span></li>
+        <li><i>⌨️</i><span>على اللابتوب: الأزرار <b>1–4</b> للاختيار، و<b>Enter</b> للسؤال التالي.</span></li>
       </ul>
       <div class="row">
         <button class="btn ghost" id="backBtn">رجوع</button>
@@ -115,10 +115,10 @@
     <div class="quiz-head card slim">
       <div class="qh-top">
         <div class="qh-count"><span>سؤال</span> <b id="qNum">1</b> <span>من</span> <b id="qTotal">100</b></div>
-        <div class="qh-score" title="الدرجة لحد دلوقتي"><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg><b id="liveScore">0</b></div>
-        <div class="timer" id="timer">
-          <svg viewBox="0 0 44 44"><circle class="t-bg" cx="22" cy="22" r="19"/><circle class="t-fg" id="timerRing" cx="22" cy="22" r="19"/></svg>
-          <b id="timerText">45</b>
+        <div class="qh-done">جاوبت <b id="doneCount">0</b></div>
+        <div class="clock" id="timer" role="timer" aria-label="الوقت الباقي" dir="ltr">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>
+          <b id="timerText">60:00</b>
         </div>
       </div>
       <div class="progress"><div class="progress-bar" id="progressBar"></div></div>
@@ -132,13 +132,22 @@
       </div>
       <div class="q-text" id="qText"></div>
       <div class="options" id="options"></div>
-      <div class="feedback hidden" id="feedback">
-        <div class="fb-title" id="fbTitle"></div>
-        <div class="fb-exp" id="fbExp"></div>
+      <div class="nav">
+        <button class="btn ghost" type="button" id="prevBtn">السابق</button>
+        <button class="btn primary" type="button" id="nextBtn">التالي</button>
       </div>
-      <div class="actions">
-        <button class="btn primary big" id="confirmBtn" disabled>تأكيد الإجابة</button>
-        <button class="btn primary big hidden" id="nextBtn">السؤال التالي</button>
+    </div>
+
+    <div class="card map-card">
+      <div class="map-title">كل الأسئلة <span class="muted">(الأزرق اتحل، والفاضي لسه)</span></div>
+      <div class="map" id="map"></div>
+      <button class="btn primary big" type="button" id="submitBtn">تسليم الامتحان</button>
+      <div class="submit-box hidden" id="submitBox" tabindex="-1">
+        <div id="submitText"></div>
+        <div class="row">
+          <button class="btn ghost" type="button" id="cancelSubmit">أكمّل الحل</button>
+          <button class="btn primary" type="button" id="confirmSubmit">أيوه، سلّم</button>
+        </div>
       </div>
     </div>
   </section>
@@ -158,18 +167,22 @@
         <div><span>رقم المحاولة</span><b id="resAttempt">1</b></div>
         <div><span>الوقت</span><b id="resTime">0</b></div>
         <div><span>صح</span><b class="ok" id="resRight">0</b></div>
-        <div><span>غلط / وقت خلص</span><b class="bad" id="resWrong">0</b></div>
+        <div><span>غلط / من غير إجابة</span><b class="bad" id="resWrong">0</b></div>
       </div>
       <div class="send-status" id="sendStatus"></div>
       <h3>درجتك في كل درس</h3>
       <div class="sec-bars" id="secBars"></div>
       <div class="tip" id="resTip"></div>
       <div class="row wrap">
-        <button class="btn ghost" id="reviewBtn">راجع أخطائك</button>
         <button class="btn ghost" id="homeBtn">الوحدات</button>
         <button class="btn primary" id="againBtn">محاولة جديدة</button>
       </div>
-      <div class="review hidden" id="reviewList"></div>
+      <h3>مراجعة الأسئلة</h3>
+      <div class="filter">
+        <button class="btn ghost on" type="button" id="fAll"></button>
+        <button class="btn ghost" type="button" id="fWrong"></button>
+      </div>
+      <div class="review" id="reviewList"></div>
     </div>
   </section>
 </main>
@@ -183,8 +196,8 @@
   </div>
 </footer>
 
-<script src="config.js"></script>
-<script src="data/unit-1.js"></script>
-<script src="app.js"></script>
+<script src="config.js?v=2"></script>
+<script src="data/unit-1.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

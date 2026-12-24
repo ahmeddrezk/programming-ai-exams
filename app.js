@@ -1,7 +1,7 @@
 (function () {
   "use strict";
   var CFG = window.PAI_CONFIG || {};
-  var TIMERS = CFG.TIMERS || { tf: 30, mcq: 60, long: 90 };
+  var EXAM_SEC = (CFG.EXAM_MINUTES || 60) * 60;   // one clock for the whole exam
   var STATE_KEY = "pai_state_v1";
   var HISTORY_KEY = "pai_history_v1";
   var QUEUE_KEY = "pai_queue_v1";
@@ -51,7 +51,6 @@
     if (!BANKS[n] && window.PAI_BANKS && window.PAI_BANKS[n]) BANKS[n] = decodeBank(window.PAI_BANKS[n]);
     return BANKS[n] || [];
   }
-  function limitOf(q) { return (q.long && TIMERS.long) || TIMERS[q.type] || 60; }
   var toastTimer;
   function toast(msg, warn) {
     var t = $("toast"); t.textContent = msg; t.className = "toast show" + (warn ? " warn" : "");
@@ -137,11 +136,6 @@
     var b = bankOf(n || (state && state.unit) || unit);
     for (var i = 0; i < b.length; i++) if (b[i].id === id) return b[i];
   }
-  function estMinutes(n) {
-    var s = 0; bankOf(n).forEach(function (q) { s += limitOf(q); });
-    return Math.round(s / 60);
-  }
-
   // ---------- results sheet (Google Apps Script) ----------
   function remoteAttemptCount(id, n) {
     if (!CFG.SHEET_URL) return Promise.resolve(null);
@@ -222,12 +216,12 @@
     $("loginUnit").textContent = unitInfo(n).title;
     $("statQ").textContent = bank.length;
     $("statL").textContent = Object.keys(lessons).length;
-    $("statT").textContent = estMinutes(n);
+    $("statT").textContent = Math.round(EXAM_SEC / 60);
     $("inName").value = getItem("pai_last_name");
     $("inId").value = getItem("pai_last_id");
     show("login");
   }
-  $("ruleTime").innerHTML = "كل سؤال ليه وقت لوحده: الصح والغلط <b>" + TIMERS.tf + " ثانية</b>، والاختيارات <b>" + TIMERS.mcq + " ثانية</b>، ولو نص السؤال طويل <b>" + TIMERS.long + " ثانية</b>.";
+  $("ruleTime").innerHTML = "زمن الامتحان كله <b>" + Math.round(EXAM_SEC / 60) + " دقيقة</b>، والعداد بيبدأ أول ما تدوس ابدأ.";
 
   // ---------- home: units ----------
   var LOCK = '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
@@ -247,6 +241,9 @@
   function goHome() { checkResume(); show("home"); }
 
   // resume
+  function timeLeft(s) { return Math.max(0, EXAM_SEC - Math.floor((Date.now() - s.started) / 1000)); }
+  function isDone(a) { return !!a && a.c !== null && a.c !== undefined; }
+  function countDone(s) { return s.list.filter(function (it) { return isDone(s.answers[it.id]); }).length; }
   function unfinished() {
     var s = load(STATE_KEY, null);
     return s && !s.finished && s.list && s.cur < s.list.length && bankOf(s.unit).length ? s : null;
@@ -274,18 +271,22 @@
   function checkResume() {
     var s = unfinished();
     $("resumeBox").classList.toggle("hidden", !s);
-    if (s) $("resumeInfo").textContent = unitInfo(s.unit).title + " · " + s.name + " · سؤال " + (s.cur + 1) + " من " + s.list.length;
+    if (!s) return;
+    var left = Math.ceil(timeLeft(s) / 60);
+    $("resumeInfo").textContent = unitInfo(s.unit).title + " · " + s.name + " · جاوبت " + countDone(s) + " من " + s.list.length + (left > 0 ? " · فاضل " + left + " دقيقة" : " · الوقت خلص");
+    $("resumeBtn").textContent = left > 0 ? "كمّل من مكانك" : "اعرض نتيجتك";
   }
   checkResume();
   $("resumeBtn").addEventListener("click", function () {
     if (busyElsewhere()) return;
     state = unfinished(); if (!state) { checkResume(); return; }
     unit = state.unit;
+    if (!timeLeft(state)) { $("resumeBox").classList.add("hidden"); finishAttempt(state, false); return; }
     var gone = state.lastSeen; own();
     state.reopens++;
     logExit("قفل الصفحة أو حدّثها", gone ? Math.round((Date.now() - gone) / 1000) : 0);
     $("resumeBox").classList.add("hidden");
-    setupWatermark(); show("quiz"); renderQuestion(true);
+    setupWatermark(); startQuiz();
   });
   $("discardBtn").addEventListener("click", function () { if (!busyElsewhere()) closeUnfinished(); });
 
@@ -298,11 +299,11 @@
       unit: unit,
       uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
       name: pending.name, id: pending.id, attempt: pending.attempt,
-      list: list, cur: 0, answers: {}, score: 0, started: Date.now(), tabSwitches: 0, awaySec: 0, reopens: 0, copyTries: 0, exits: [], lastSeen: Date.now(),
-      qStart: null, phase: "answer", finished: false
+      list: list, cur: 0, answers: {}, started: Date.now(), tabSwitches: 0, awaySec: 0, reopens: 0, copyTries: 0, exits: [], lastSeen: Date.now(),
+      finished: false
     };
     own();
-    setupWatermark(); show("quiz"); renderQuestion(false);
+    setupWatermark(); startQuiz();
   });
 
   function setupWatermark() {
@@ -311,13 +312,23 @@
     w.innerHTML = html;
   }
 
-  var selected = null;
-  function renderQuestion(resuming) {
-    clearInterval(tick);
+  function startQuiz() {
+    var map = $("map"); map.innerHTML = "";
+    state.list.forEach(function (_, i) {
+      var b = document.createElement("button"); b.type = "button"; b.textContent = i + 1;
+      b.addEventListener("click", function () { goTo(i); $("qCard").scrollIntoView({ block: "nearest" }); });
+      map.appendChild(b);
+    });
+    $("submitBox").classList.add("hidden"); $("submitBtn").classList.remove("hidden");
+    show("quiz"); renderQuestion(); startTimer();
+  }
+  function goTo(i) {
+    if (!inExam() || i < 0 || i >= state.list.length) return;
+    state.cur = i; save(STATE_KEY, state); renderQuestion();
+  }
+  function renderQuestion() {
     var item = state.list[state.cur], q = bankQ(item.id), total = state.list.length;
     $("qNum").textContent = state.cur + 1; $("qTotal").textContent = total;
-    $("liveScore").textContent = state.score;
-    $("progressBar").style.width = (state.cur / total * 100) + "%";
     $("qSection").textContent = "الدرس " + q.s + " · " + lessonName(state.unit, q.s);
     $("qType").textContent = TYPE_NAMES[q.type];
     rich($("qText"), q.q);
@@ -331,93 +342,69 @@
       b.addEventListener("click", function () { choose(orig); });
       box.appendChild(b);
     });
-    $("feedback").classList.add("hidden");
-    $("confirmBtn").classList.remove("hidden"); $("nextBtn").classList.add("hidden");
-    selected = null; $("confirmBtn").disabled = true;
-
-    var limit = limitOf(q);
-    if (!resuming || !state.qStart || state.phase !== "answer") { state.qStart = Date.now(); state.phase = "answer"; }
-    if (state.phase === "answer" && state.answers[item.id]) state.phase = "review";
-    save(STATE_KEY, state);
-    if (state.phase === "review") { showFeedback(); return; }
-    startTimer(limit);
+    $("prevBtn").disabled = state.cur === 0;
+    $("nextBtn").textContent = state.cur + 1 >= total ? "إنهاء وتسليم" : "التالي";
+    paint();
   }
-
-  function startTimer(limit) {
-    var ring = $("timerRing"), C = 119.4;
+  // selected option, answered count and question map; never says what is right
+  function paint() {
+    var a = state.answers[state.list[state.cur].id], n = countDone(state);
+    document.querySelectorAll("#options .opt").forEach(function (b) {
+      var on = isDone(a) && +b.dataset.orig === a.c;
+      b.classList.toggle("sel", on); b.setAttribute("aria-pressed", on);
+    });
+    $("doneCount").textContent = n;
+    $("progressBar").style.width = (n / state.list.length * 100) + "%";
+    state.list.forEach(function (it, i) {
+      var b = $("map").children[i], d = isDone(state.answers[it.id]);
+      b.className = (d ? "done" : "") + (i === state.cur ? " cur" : "");
+      b.setAttribute("aria-label", "سؤال " + (i + 1) + (d ? "، اتجاوب" : "، من غير إجابة"));
+    });
+  }
+  function startTimer() {
+    clearInterval(tick);
     function upd() {
-      var left = Math.max(0, limit - Math.floor((Date.now() - state.qStart) / 1000));
-      $("timerText").textContent = left;
-      ring.style.strokeDashoffset = C * (1 - left / limit);
-      $("timer").className = "timer" + (left <= 5 ? " danger" : left <= Math.max(10, limit * 0.25) ? " warn" : "");
-      if (left <= 0) { clearInterval(tick); submitAnswer(null); }
+      if (!state || state.finished) { clearInterval(tick); return; }
+      var left = timeLeft(state);
+      $("timerText").textContent = fmtTime(left);
+      $("timer").className = "clock" + (left <= 60 ? " danger" : left <= 300 ? " warn" : "");
+      if (left <= 0) { clearInterval(tick); toast("الوقت خلص، والامتحان اتسلّم لوحده", true); finishAttempt(state, false); }
     }
-    upd(); tick = setInterval(upd, 250);
+    tick = setInterval(upd, 500); upd();
   }
 
   function choose(orig) {
-    if (state.phase !== "answer") return;
-    selected = orig;
-    document.querySelectorAll(".opt").forEach(function (b) { b.classList.toggle("sel", +b.dataset.orig === orig); });
-    $("confirmBtn").disabled = false;
+    if (!inExam()) return;
+    state.answers[state.list[state.cur].id] = { c: orig };
+    save(STATE_KEY, state); paint();
   }
-  $("confirmBtn").addEventListener("click", function () { if (selected !== null) submitAnswer(selected); });
-
-  function submitAnswer(choice) {
-    if (state.phase !== "answer") return;
-    clearInterval(tick);
-    var item = state.list[state.cur], q = bankQ(item.id);
-    var correct = choice !== null && choice === q.answer;
-    state.answers[item.id] = { c: choice, ok: correct, t: Math.round((Date.now() - state.qStart) / 1000) };
-    if (correct) state.score++;
-    state.phase = "review";
-    save(STATE_KEY, state);
-    $("liveScore").textContent = state.score;
-    if (navigator.vibrate) navigator.vibrate(correct ? 30 : [40, 60, 40]);
-    showFeedback();
-  }
-
-  function showFeedback() {
-    var item = state.list[state.cur], q = bankQ(item.id), a = state.answers[item.id];
-    document.querySelectorAll(".opt").forEach(function (b) {
-      var o = +b.dataset.orig; b.disabled = true; b.classList.remove("sel");
-      if (o === q.answer) b.classList.add("right");
-      else if (a && o === a.c) b.classList.add("wrong");
-      else b.classList.add("dim");
-    });
-    var fb = $("feedback");
-    fb.className = "feedback " + (a && a.ok ? "ok" : "bad");
-    $("fbTitle").textContent = a && a.ok ? "إجابة صح 🎉" : (a && a.c === null ? "الوقت خلص ⏰" : "إجابة غلط");
-    rich($("fbExp"), q.exp);
-    $("confirmBtn").classList.add("hidden");
-    var nb = $("nextBtn"); nb.classList.remove("hidden");
-    nb.textContent = state.cur + 1 >= state.list.length ? "عرض النتيجة" : "السؤال التالي";
-    if (a && !a.ok) $("qCard").classList.add("shake");
-    setTimeout(function () { $("qCard").classList.remove("shake"); }, 400);
-    $("timerText").textContent = "✓";
-    $("timer").className = "timer";
-    setTimeout(function () { fb.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, 50);
-  }
-
+  $("prevBtn").addEventListener("click", function () { goTo(state.cur - 1); });
   $("nextBtn").addEventListener("click", function () {
-    state.cur++;
-    state.phase = "answer"; state.qStart = null;
-    if (state.cur >= state.list.length) { finishAttempt(state, false); return; }
-    save(STATE_KEY, state);
-    renderQuestion(false);
+    if (state.cur + 1 < state.list.length) goTo(state.cur + 1); else askSubmit();
   });
+
+  function askSubmit() {
+    var missing = state.list.length - countDone(state);
+    $("submitText").textContent = missing
+      ? "لسه فيه " + missing + " سؤال من غير إجابة، وهيتحسبوا غلط. تسلّم برضه؟"
+      : "جاوبت على كل الأسئلة. بعد التسليم مش هتقدر تغيّر إجاباتك. تسلّم؟";
+    $("submitBtn").classList.add("hidden"); $("submitBox").classList.remove("hidden");
+    $("submitBox").scrollIntoView({ block: "center" }); $("submitBox").focus({ preventScroll: true });
+  }
+  $("submitBtn").addEventListener("click", askSubmit);
+  $("cancelSubmit").addEventListener("click", function () {
+    $("submitBox").classList.add("hidden"); $("submitBtn").classList.remove("hidden");
+    for (var i = 0; i < state.list.length; i++) if (!isDone(state.answers[state.list[i].id])) { goTo(i); break; }
+    $("qCard").scrollIntoView({ block: "nearest" });
+  });
+  $("confirmSubmit").addEventListener("click", function () { if (inExam()) finishAttempt(state, false); });
 
   // keyboard shortcuts
   document.addEventListener("keydown", function (e) {
-    if (!$("screen-quiz").classList.contains("active") || e.ctrlKey || e.metaKey || e.altKey) return;
-    var k = e.key.toUpperCase(), pos = "1234".indexOf(k);
-        var opts = document.querySelectorAll(".opt");
-    if (pos > -1 && opts[pos] && state.phase === "answer") { choose(+opts[pos].dataset.orig); e.preventDefault(); }
-    if (k === "ENTER") {
-      e.preventDefault();
-      if (state.phase === "answer" && selected !== null) submitAnswer(selected);
-      else if (state.phase === "review") $("nextBtn").click();
-    }
+    if (!inExam() || e.ctrlKey || e.metaKey || e.altKey) return;
+    var pos = "1234".indexOf(e.key), opts = document.querySelectorAll("#options .opt");
+    if (pos > -1 && opts[pos]) { choose(+opts[pos].dataset.orig); e.preventDefault(); }
+    else if (e.key === "Enter" && !(e.target.closest && e.target.closest(".map-card, .nav"))) { e.preventDefault(); $("nextBtn").click(); }
   });
 
   // ---------- leaving the exam ----------
@@ -454,20 +441,21 @@
   function finishAttempt(s, abandoned) {
     clearInterval(tick);
     if (away && s === state) { var a0 = away; away = null; logExit(a0.what, Math.round((Date.now() - a0.at) / 1000)); }
-    s.finished = true; s.ended = abandoned ? (s.lastSeen || Date.now()) : Date.now();
-    var total = s.list.length, answered = Object.keys(s.answers).length;
+    s.finished = true; s.ended = Math.min(abandoned ? (s.lastSeen || Date.now()) : Date.now(), s.started + EXAM_SEC * 1000);
+    var total = s.list.length, answered = countDone(s);
+    s.score = 0;
+    s.list.forEach(function (it) { var a = s.answers[it.id]; if (isDone(a)) { a.ok = a.c === bankQ(it.id, s.unit).answer; if (a.ok) s.score++; } });
     var per = {};
     s.list.forEach(function (it) {
       var q = bankQ(it.id, s.unit), a = s.answers[it.id];
       per[q.s] = per[q.s] || { r: 0, t: 0 }; per[q.s].t++; if (a && a.ok) per[q.s].r++;
     });
     var wrongIds = s.list.filter(function (it) { var a = s.answers[it.id]; return !(a && a.ok); }).map(function (it) { return it.id; });
-    var timeouts = s.list.filter(function (it) { var a = s.answers[it.id]; return a && a.c === null; }).length;
     var durSec = Math.round((s.ended - s.started) / 1000);
     var payload = {
       uid: s.uid, unit: s.unit, unitTitle: unitInfo(s.unit).title, name: s.name, id: s.id, attempt: s.attempt, score: s.score, total: total,
       percent: Math.round(s.score / total * 1000) / 10, durationSec: durSec, duration: fmtTime(durSec),
-      answered: answered, timeouts: timeouts, tabSwitches: s.tabSwitches, awaySec: s.awaySec, reopens: s.reopens, copyTries: s.copyTries, exits: s.exits, status: abandoned ? "لم يكمل" : "مكتمل",
+      answered: answered, tabSwitches: s.tabSwitches, awaySec: s.awaySec, reopens: s.reopens, copyTries: s.copyTries, exits: s.exits, status: abandoned ? "لم يكمل" : "مكتمل",
       perSection: Object.keys(per).map(function (k) { return { n: +k, name: lessonName(s.unit, k), r: per[k].r, t: per[k].t }; }),
       wrong: wrongIds.join(","), device: /Mobi|Android|iPhone/i.test(navigator.userAgent) ? "Mobile" : "Desktop",
       startedAt: new Date(s.started).toISOString(), finishedAt: new Date(s.ended).toISOString()
@@ -524,24 +512,32 @@
       ? "💡 ركّز في المذاكرة على الدرس " + weakest.k + " (" + lessonName(s.unit, weakest.k) + ")، دي أقل درجة عندك."
       : "💯 ما شاء الله! قفلت كل الدروس.";
 
-    // review list
-    var rl = $("reviewList"); rl.innerHTML = ""; rl.classList.add("hidden");
-    $("reviewBtn").textContent = wrongIds.length ? "راجع أخطائك (" + wrongIds.length + ")" : "مفيش أخطاء 🎉";
-    $("reviewBtn").disabled = !wrongIds.length;
-    wrongIds.forEach(function (id, i) {
-      var q = bankQ(id, s.unit), a = s.answers[id], d = document.createElement("div"); d.className = "rv";
-      d.innerHTML = '<span class="chip soft"></span><div class="rq"></div>' +
-        '<div class="ans bad"></div><div class="ans ok"></div><div class="exp"></div>';
+    // every question, in the order the student saw it
+    var rl = $("reviewList"); rl.innerHTML = "";
+    s.list.forEach(function (it, i) {
+      var q = bankQ(it.id, s.unit), a = s.answers[it.id], ok = !!(a && a.ok), d = document.createElement("div");
+      d.className = "rv " + (ok ? "good" : "miss");
+      d.innerHTML = '<span class="chip soft"></span><div class="rq"></div>' + (ok ? "" : '<div class="ans bad"></div>') +
+        '<div class="ans ok"></div><div class="exp"></div>';
       d.querySelector(".chip").textContent = "الدرس " + q.s + " · " + TYPE_NAMES[q.type];
       rich(d.querySelector(".rq"), (i + 1) + ". " + q.q);
-      rich(d.querySelector(".ans.bad"), "✗ إجابتك: " + (a && a.c !== null && a.c !== undefined ? q.options[a.c] : "الوقت خلص من غير إجابة"));
-      rich(d.querySelector(".ans.ok"), "✓ الصح: " + q.options[q.answer]);
+      if (!ok) rich(d.querySelector(".ans.bad"), isDone(a) ? "✗ إجابتك: " + q.options[a.c] : "✗ سبته من غير إجابة");
+      rich(d.querySelector(".ans.ok"), (ok ? "✓ إجابتك صح: " : "✓ الصح: ") + q.options[q.answer]);
       rich(d.querySelector(".exp"), q.exp);
       rl.appendChild(d);
     });
+    $("fAll").textContent = "كل الأسئلة (" + s.list.length + ")";
+    $("fWrong").textContent = "الغلط بس (" + wrongIds.length + ")";
+    $("fWrong").disabled = !wrongIds.length;
+    filterReview(false);
     if (pct >= 75) confetti();
   }
-  $("reviewBtn").addEventListener("click", function () { $("reviewList").classList.toggle("hidden"); });
+  function filterReview(wrongOnly) {
+    $("reviewList").classList.toggle("only-wrong", wrongOnly);
+    $("fAll").classList.toggle("on", !wrongOnly); $("fWrong").classList.toggle("on", wrongOnly);
+  }
+  $("fAll").addEventListener("click", function () { filterReview(false); });
+  $("fWrong").addEventListener("click", function () { filterReview(true); });
   $("againBtn").addEventListener("click", function () { openLogin(unit); });
 
   // confetti
