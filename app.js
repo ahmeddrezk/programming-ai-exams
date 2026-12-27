@@ -228,87 +228,20 @@
 
   // ---------- home: units ----------
   var LOCK = '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
-  // Which units are open comes from the teacher's "التحكم" sheet tab, judged by the server's clock.
-  // No SHEET_URL, or no such tab yet: config.js decides.
-  var ctl = null;    // { src: "config" } | { src: "error" } | { src: "sheet", units, now, t0 }
-  function serverNow() { return ctl.now + (performance.now() - ctl.t0); }
-  function openState(n) {
-    if (!bankOf(n).length) return { s: "soon" };
-    if (!ctl) return { s: "loading" };
-    if (ctl.src === "error") return { s: "error" };
-    if (ctl.src === "config") return { s: unitInfo(n).open ? "open" : "closed" };
-    var c = ctl.units.filter(function (x) { return x.n === n; })[0];
-    if (!c || c.mode === "closed") return { s: "closed" };
-    if (c.mode === "open") return { s: "open" };
-    var now = serverNow();
-    if (now < c.opensAt) return { s: "timed", at: c.opensAt, left: c.opensAt - now };
-    if (c.closesAt && now >= c.closesAt) return { s: "ended" };
-    return { s: "open", until: c.closesAt };
-  }
-  var asking = null;
-  function loadControl() {
-    if (!CFG.SHEET_URL) { ctl = { src: "config" }; renderUnits(); return Promise.resolve(); }
-    if (asking) return asking;
-    function ask() {
-      var ac = window.AbortController ? new AbortController() : null, to = setTimeout(function () { ac && ac.abort(); }, 12000);
-      return fetch(CFG.SHEET_URL + "?action=units", { signal: ac && ac.signal, cache: "no-store" }).then(function (r) { return r.json(); })
-        .then(function (j) {
-          clearTimeout(to); if (!j || !j.ok) throw new Error("bad answer");
-          ctl = j.units ? { src: "sheet", units: j.units, now: j.now, t0: performance.now(), wall: Date.now() } : { src: "config" };
-        }, function (e) { clearTimeout(to); throw e; });
-    }
-    asking = ask().catch(function () {
-      return new Promise(function (ok) { setTimeout(ok, 1000 + Math.random() * 2000); }).then(ask);
-    }).catch(function () { if (!ctl) ctl = { src: "error" }; }).then(function () { asking = null; renderUnits(); });
-    return asking;
-  }
-  function fmtWhen(ms) {
-    return new Intl.DateTimeFormat("ar-EG-u-nu-latn", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone: "Africa/Cairo" }).format(new Date(ms));
-  }
-  function fmtLeft(ms) {
-    var s = Math.ceil(ms / 1000), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
-    function p(x) { return (x < 10 ? "0" : "") + x; }
-    function many(x, one, two, few) { return x === 1 ? one : x === 2 ? two : x + " " + (x < 11 ? few : one); }
-    return d ? "فاضل " + many(d, "يوم", "يومين", "أيام") + (h ? " و" + many(h, "ساعة", "ساعتين", "ساعات") : "") : "فاضل " + (h ? h + ":" + p(m) : m) + ":" + p(s % 60);
-  }
-  var drawn = "";
-  function renderUnits() {
-    var states = UNITS.map(function (u) { return openState(u.n); });
-    var sig = JSON.stringify(states.map(function (o) { return [o.s, o.at, o.until]; }));
-    $("ctlNote").classList.toggle("hidden", !(ctl && ctl.src === "error"));
-    if (sig !== drawn) {
-      drawn = sig; $("units").textContent = "";
-      UNITS.forEach(function (u, i) {
-        var o = states[i], open = o.s === "open", b = document.createElement("button");
-        b.type = "button"; b.className = "unit" + (open ? "" : " locked") + (o.s === "timed" ? " timed" : ""); b.disabled = !open;
-        b.innerHTML = '<span class="u-num"></span><span class="u-title"></span><span class="u-info"></span><span class="u-go"></span>';
-        if (open || o.s === "timed") b.querySelector(".u-num").textContent = u.n; else b.querySelector(".u-num").innerHTML = LOCK;
-        b.querySelector(".u-title").textContent = u.title;
-        b.querySelector(".u-info").textContent = open ? (o.until ? "بيقفل " + fmtWhen(o.until) : bankOf(u.n).length + " سؤال") : o.s === "timed" ? "هيفتح " + fmtWhen(o.at) : o.s === "soon" ? "لسه مقفولة" : bankOf(u.n).length + " سؤال";
-        b.querySelector(".u-go").textContent = { open: "ابدأ", soon: "قريباً", loading: "لحظة...", closed: "مقفول دلوقتي", ended: "الميعاد خلص", error: "—" }[o.s] || "";
-        if (open) b.addEventListener("click", function () { openLogin(u.n); });
-        $("units").appendChild(b);
-      });
-    }
-    states.forEach(function (o, i) { if (o.s === "timed") $("units").children[i].querySelector(".u-go").textContent = fmtLeft(o.left); });
-  }
-  renderUnits(); loadControl();
-  $("ctlRetry").addEventListener("click", function () { ctl = null; renderUnits(); loadControl(); });
-  // countdowns run here; the sheet is asked again every 2 to 3 minutes while the student waits on this page
-  var nextAsk = 0;
-  setInterval(function () {
-    if (!$("screen-home").classList.contains("active") || document.hidden) return;
-    if (ctl) renderUnits();
-    if (!nextAsk) nextAsk = performance.now() + 120000 + Math.random() * 60000;
-    if (performance.now() > nextAsk) { nextAsk = 0; loadControl(); }
-  }, 1000);
-  // a sleeping phone can stop the page's clock: ask again when the student comes back
-  document.addEventListener("visibilitychange", function () {
-    if (!document.hidden && $("screen-home").classList.contains("active") && ctl && (!ctl.t0 || performance.now() - ctl.t0 > 15000 || Date.now() - ctl.wall > 15000)) loadControl();
+  UNITS.forEach(function (u) {
+    var ready = u.open && bankOf(u.n).length > 0, b = document.createElement("button");
+    b.type = "button"; b.className = "unit" + (ready ? "" : " locked"); b.disabled = !ready;
+    b.innerHTML = '<span class="u-num"></span><span class="u-title"></span><span class="u-info"></span><span class="u-go"></span>';
+    if (ready) b.querySelector(".u-num").textContent = u.n; else b.querySelector(".u-num").innerHTML = LOCK;
+    b.querySelector(".u-title").textContent = u.title;
+    b.querySelector(".u-info").textContent = ready ? bankOf(u.n).length + " سؤال" : "لسه مقفولة";
+    b.querySelector(".u-go").textContent = ready ? "ابدأ" : "قريباً";
+    if (ready) b.addEventListener("click", function () { openLogin(u.n); });
+    $("units").appendChild(b);
   });
   $("toUnitsBtn").addEventListener("click", goHome);
   $("homeBtn").addEventListener("click", goHome);
-  function goHome() { show("home"); renderUnits(); }
+  function goHome() { show("home"); }
 
   // ---------- going back into an open exam ----------
   function timeLeft(s) { return Math.max(0, EXAM_SEC - Math.floor((Date.now() - s.started) / 1000)); }
@@ -358,13 +291,7 @@
 
   // ---------- quiz ----------
   $("startBtn").addEventListener("click", function () {
-    var btn = this, stale = !ctl || (ctl.src === "sheet" && performance.now() - ctl.t0 > 120000);
-    if (btn.disabled) return;
-    if (stale) { btn.disabled = true; loadControl().then(function () { btn.disabled = false; startExam(); }); } else startExam();
-  });
-  function startExam() {
     if (busyElsewhere()) return;
-    if (openState(unit).s !== "open") { goHome(); toast("الامتحان مقفول دلوقتي", true); return; }
     closeUnfinished();
     var list = pickQuestions(unit);
     state = {
@@ -376,7 +303,7 @@
     };
     own();
     setupWatermark(); startQuiz();
-  }
+  });
 
   function setupWatermark() {
     var w = $("watermark"), txt = state.name + " · " + state.id, html = "";

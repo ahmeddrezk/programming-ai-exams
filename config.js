@@ -5,8 +5,7 @@ window.PAI_CONFIG = {
   // لينك الـ Web App بتاع Google Apps Script (بيبعت النتيجة على الإيميل ويسجلها في الشيت)
   SHEET_URL: "https://script.google.com/macros/s/AKfycbyUEKP1aQPnQUPy-C69bghwoANwClCq7fxGn0K_LceMfKZ4RwuHvcwFVfZqFJQeYJKdCg/exec",
 
-  // الوحدات: كل وحدة محتاجة ملف أسئلتها في data/
-  // الفتح والقفل من تاب "التحكم" في الشيت. قيمة open هنا بتتستخدم بس لو التاب مش موجود
+  // الوحدات: عشان تفتح وحدة، ضيف ملف أسئلتها في data/ وخلي open: true
   UNITS: [
     { n: 1, title: "الوحدة الأولى",  open: true },
     { n: 2, title: "الوحدة الثانية", open: true },
