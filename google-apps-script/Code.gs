@@ -84,6 +84,8 @@ function doPost(e) {
     if (row > last) p.attempt = countAttempts_(sh, p.id, p.unit) + 1;
     p.at = new Date().getTime();
     var lessons = (p.perSection || []).map(function (s) { return "الدرس " + s.n + ": " + s.r + "/" + s.t; }).join(" | ");
+    sh.getRange(row, 1).setNumberFormat("yyyy-mm-dd hh:mm");
+    sh.getRange(row, 8).setNumberFormat("@"); // المدة نص، عشان 34:11 تفضل 34 دقيقة ومتتقريش 34 ساعة
     sh.getRange(row, 1, 1, HEADERS.length).setValues([[new Date(p.at), safe_(p.name), String(p.id), unitName_(p.unit), p.attempt,
       p.score + "/" + p.total, Number(p.percent), safe_(p.duration), safe_(p.status), Number(p.tabSwitches) || 0, Number(p.awaySec) || 0,
       Number(p.reopens) || 0, Number(p.copyTries) || 0, safe_(lessons), "مستني", String(p.uid), JSON.stringify(p)]]);
