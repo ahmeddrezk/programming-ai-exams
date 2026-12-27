@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 <script>
   // Apply saved theme before paint (no flash)
   (function () {
@@ -43,9 +43,9 @@
   <!-- HOME: units -->
   <section id="screen-home" class="screen active">
     <div class="home-hd">
-      <small>المهندس أحمد رزق</small>
+ <svg class="traces" viewBox="0 0 300 220" aria-hidden="true"><path d="M0 34h70l26 26h64"/><path d="M0 66h52l40 40h34"/><path d="M0 98h34l48 48h92"/><path d="M0 130h20l44 44h40"/><path d="M118 0v22l22 22h72"/><path d="M160 0v10l16 16h70"/><circle cx="165" cy="60" r="5"/><circle cx="131" cy="106" r="5"/><circle cx="179" cy="146" r="5"/><circle cx="109" cy="174" r="5"/><circle cx="217" cy="44" r="5"/><circle cx="251" cy="26" r="5"/></svg>
       <h1>امتحانات البرمجة والذكاء الاصطناعي</h1>
-      <p>اختار الوحدة اللي هتمتحن فيها</p>
+      <p>اختار الوحدة وابدأ</p>
     </div>
     <div class="home-tiles">
       <div class="units" id="units"></div>
@@ -199,8 +199,9 @@
 
 <div class="warn-screen hidden" id="filesScreen" role="dialog" aria-modal="true" aria-labelledby="filesTitle" aria-describedby="filesText">
   <div class="card warn-card info-card">
+    <svg class="folder" viewBox="0 0 120 92" aria-hidden="true"><path class="f-back" d="M10 22a8 8 0 0 1 8-8h24l10 11h50a8 8 0 0 1 8 8v45a8 8 0 0 1-8 8H18a8 8 0 0 1-8-8z"/><rect class="f-doc" x="30" y="6" width="60" height="58" rx="5"/><path class="f-line" d="M40 20h40M40 30h26"/><path class="f-front" d="M6 46a7 7 0 0 1 7-7h94a7 7 0 0 1 7 8l-5 33a8 8 0 0 1-8 7H19a8 8 0 0 1-8-7z"/><path class="f-up" d="M60 76V53M51 61l9-9 9 9"/></svg>
     <h2 id="filesTitle">ملفات المادة لسه ما اترفعتش</h2>
-    <p id="filesText">المهندس أحمد هيرفعها قريب، وهتلاقيها هنا أول ما تنزل.</p>
+    <p id="filesText">المهندس أحمد هيرفعها قريب، وهتفتح من نفس المكان دا.</p>
     <button class="btn primary big" type="button" id="filesOk">تمام</button>
   </div>
 </div>
@@ -214,9 +215,10 @@
   </div>
 </footer>
 
-<script src="config.js?v=10"></script>
-<script src="data/unit-1.js?v=10"></script>
-<script src="data/unit-2.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="config.js?v=11"></script>
+<script src="data/unit-1.js?v=11"></script>
+<script src="data/unit-2.js?v=11"></script>
+<script src="data/unit-3.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>
