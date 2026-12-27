@@ -228,20 +228,49 @@
 
   // ---------- home: units ----------
   var LOCK = '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  var ICON = { // one icon per unit topic; units without one show their number
+    1: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M9.5 2.5V6M14.5 2.5V6M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5M12 9.2l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>',
+    2: '<svg viewBox="0 0 24 24"><path d="M12 2.8l7.5 2.7v5.8c0 4.6-3.1 8.1-7.5 9.9-4.4-1.8-7.5-5.3-7.5-9.9V5.5z"/><circle cx="12" cy="10.3" r="1.9"/><path d="M12 12.2v3.3"/></svg>'
+  };
+  var ARROW = '<svg class="u-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
+  var MIN = Math.round(EXAM_SEC / 60), TIME_TXT = MIN === 60 ? "ساعة واحدة" : MIN + " دقيقة";
   UNITS.forEach(function (u) {
-    var ready = u.open && bankOf(u.n).length > 0, b = document.createElement("button");
+    var bank = bankOf(u.n), ready = u.open && bank.length > 0, b = document.createElement("button"), lessons = {};
+    bank.forEach(function (q) { lessons[q.s] = 1; });
     b.type = "button"; b.className = "unit" + (ready ? "" : " locked"); b.disabled = !ready;
-    b.innerHTML = '<span class="u-num"></span><span class="u-title"></span><span class="u-info"></span><span class="u-go"></span>';
-    if (ready) b.querySelector(".u-num").textContent = u.n; else b.querySelector(".u-num").innerHTML = LOCK;
+    b.innerHTML = '<span class="u-num"></span><span class="u-body"><span class="u-title"></span><span class="u-info"></span><span class="u-tags"><span class="u-go"></span><span class="u-last hidden"></span></span></span>' + (ready ? ARROW : "");
+    b.dataset.unit = u.n;
+    if (ready && !ICON[u.n]) b.querySelector(".u-num").textContent = u.n; else b.querySelector(".u-num").innerHTML = ready ? ICON[u.n] : LOCK;
     b.querySelector(".u-title").textContent = u.title;
-    b.querySelector(".u-info").textContent = ready ? bankOf(u.n).length + " سؤال" : "لسه مقفولة";
-    b.querySelector(".u-go").textContent = ready ? "ابدأ" : "قريباً";
+    b.querySelector(".u-info").textContent = ready ? Object.keys(lessons).length + " دروس" : "لسه مقفولة";
+    b.querySelector(".u-go").textContent = ready ? bank.length + " سؤال · " + TIME_TXT : "قريباً";
     if (ready) b.addEventListener("click", function () { openLogin(u.n); });
     $("units").appendChild(b);
   });
+  // the last score of the student who signed in last on this device
+  function lastScores() {
+    var id = getItem("pai_last_id"), hist = load(HISTORY_KEY, []);
+    document.querySelectorAll("#units .unit").forEach(function (b) {
+      var mine = hist.filter(function (h) { return h.id === id && h.unit === +b.dataset.unit && !h.left; }), h = mine[mine.length - 1], el = b.querySelector(".u-last");
+      el.classList.toggle("hidden", !h || b.disabled);
+      if (h) el.textContent = "آخر درجة: " + h.score + " من " + h.total;
+    });
+  }
+  lastScores();
+  // course files: opens the link once config.js has one, a short message until then
+  if (CFG.FILES_URL) { $("filesBtn").href = CFG.FILES_URL; $("filesBtn").target = "_blank"; $("filesBtn").rel = "noopener"; $("filesBtn").removeAttribute("role"); }
+  $("filesInfo").textContent = CFG.FILES_URL ? "على Google Drive" : "هتترفع قريب";
+  function closeFiles() { if ($("filesScreen").classList.contains("hidden")) return; $("filesScreen").classList.add("hidden"); $("filesBtn").focus(); }
+  $("filesBtn").addEventListener("click", function (e) {
+    if (CFG.FILES_URL) return;
+    e.preventDefault(); $("filesScreen").classList.remove("hidden"); $("filesOk").focus();
+  });
+  $("filesOk").addEventListener("click", closeFiles);
+  $("filesScreen").addEventListener("click", function (e) { if (e.target === this) closeFiles(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeFiles(); });
   $("toUnitsBtn").addEventListener("click", goHome);
   $("homeBtn").addEventListener("click", goHome);
-  function goHome() { show("home"); }
+  function goHome() { lastScores(); show("home"); }
 
   // ---------- going back into an open exam ----------
   function timeLeft(s) { return Math.max(0, EXAM_SEC - Math.floor((Date.now() - s.started) / 1000)); }
@@ -473,7 +502,7 @@
       wrong: wrongIds.join(","), device: /Mobi|Android|iPhone/i.test(navigator.userAgent) ? "Mobile" : "Desktop",
       startedAt: new Date(s.started).toISOString(), finishedAt: new Date(s.ended).toISOString()
     };
-    var hist = load(HISTORY_KEY, []); hist.push({ id: s.id, unit: s.unit, score: s.score, total: total, at: s.ended }); save(HISTORY_KEY, hist);
+    var hist = load(HISTORY_KEY, []); hist.push({ id: s.id, unit: s.unit, score: s.score, total: total, at: s.ended, left: abandoned }); save(HISTORY_KEY, hist);
     var q = load(QUEUE_KEY, []).filter(function (x) { return x.uid !== payload.uid; }); q.push(payload); save(QUEUE_KEY, q);
     delItem(STATE_KEY);
     if (abandoned) { flushQueue(); return; }

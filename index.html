@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 <script>
   // Apply saved theme before paint (no flash)
   (function () {
@@ -42,11 +42,18 @@
 
   <!-- HOME: units -->
   <section id="screen-home" class="screen active">
-    <div class="card hero">
-      <div class="hero-badge">المهندس أحمد رزق</div>
-      <h1>امتحانات <span class="grad">البرمجة والذكاء الاصطناعي</span></h1>
-      <p class="muted">اختار الوحدة وابدأ الامتحان. ترتيب الأسئلة والاختيارات بيتغير في كل محاولة.</p>
+    <div class="home-hd">
+      <small>المهندس أحمد رزق</small>
+      <h1>امتحانات البرمجة والذكاء الاصطناعي</h1>
+      <p>اختار الوحدة اللي هتمتحن فيها</p>
+    </div>
+    <div class="home-tiles">
       <div class="units" id="units"></div>
+      <a class="unit files" id="filesBtn" href="#" role="button">
+        <span class="u-num"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
+        <span class="u-body"><span class="u-title">ملفات المادة</span><span class="u-info" id="filesInfo"></span></span>
+        <svg class="u-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+      </a>
     </div>
   </section>
 
@@ -190,6 +197,14 @@
   </div>
 </div>
 
+<div class="warn-screen hidden" id="filesScreen" role="dialog" aria-modal="true" aria-labelledby="filesTitle" aria-describedby="filesText">
+  <div class="card warn-card info-card">
+    <h2 id="filesTitle">ملفات المادة لسه ما اترفعتش</h2>
+    <p id="filesText">المهندس أحمد هيرفعها قريب، وهتلاقيها هنا أول ما تنزل.</p>
+    <button class="btn primary big" type="button" id="filesOk">تمام</button>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status"></div>
 
 <footer class="footer">
@@ -199,9 +214,9 @@
   </div>
 </footer>
 
-<script src="config.js?v=9"></script>
-<script src="data/unit-1.js?v=9"></script>
-<script src="data/unit-2.js?v=9"></script>
-<script src="app.js?v=9"></script>
+<script src="config.js?v=10"></script>
+<script src="data/unit-1.js?v=10"></script>
+<script src="data/unit-2.js?v=10"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

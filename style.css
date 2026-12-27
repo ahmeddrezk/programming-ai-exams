@@ -209,19 +209,33 @@ form{text-align:right;display:grid;gap:14px}
 
 /* ---------- units home + Arabic questions ---------- */
 .logo{font-family:"JetBrains Mono",monospace;font-size:.95rem;letter-spacing:-.06em}
-.units{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:22px}
-.unit{font:inherit;color:var(--text);display:flex;flex-direction:column;align-items:center;gap:4px;padding:18px 10px 14px;border-radius:14px;border:1.5px solid var(--primary);background:var(--primary-soft);cursor:pointer;transition:transform .15s,box-shadow .2s}
-.unit:hover:not(:disabled){transform:translateY(-3px);box-shadow:var(--shadow)}
+.home-hd{background:linear-gradient(135deg,#1877F2,#0B5FCC);color:#fff;border-radius:20px;padding:clamp(24px,5vw,36px) clamp(20px,5vw,34px) 78px;text-align:right}
+[data-theme="dark"] .home-hd{background:linear-gradient(135deg,#1F5FC4,#123B80)}
+.home-hd small{font-size:.9rem;font-weight:600}
+.home-hd h1{color:#fff;font-size:clamp(1.5rem,6vw,2.3rem);margin:6px 0 4px;line-height:1.35}
+.home-tiles{margin:-56px clamp(10px,3vw,22px) 0;display:grid;gap:12px;position:relative}
+.units{display:grid;gap:12px}
+.unit{font:inherit;color:var(--text);display:flex;align-items:center;gap:14px;width:100%;text-align:right;text-decoration:none;padding:18px;border-radius:16px;border:1px solid var(--border);background:var(--card);cursor:pointer;box-shadow:0 6px 18px rgba(24,119,242,.12);transition:border-color .15s,transform .15s}
+[data-theme="dark"] .unit{box-shadow:none}
+.unit:hover:not(:disabled){border-color:var(--primary)}
+.unit:active:not(:disabled){transform:scale(.985)}
+.u-body{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.u-arrow{width:22px;height:22px;flex:none;fill:none;stroke:var(--primary-text);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.info-card{border-color:var(--border)}
+#filesScreen{background:rgba(5,15,35,.6)}
+#filesScreen h2{color:var(--heading)}
+.u-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.u-last{padding:3px 10px;border-radius:99px;font-size:.82rem;font-weight:600;background:var(--ok-soft);color:var(--ok)}
+.u-last.hidden{display:none}
 .unit:focus-visible,.btn:focus-visible,.opt:focus-visible,.icon-btn:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
-.u-num{width:50px;height:50px;border-radius:50%;display:grid;place-items:center;font-size:1.4rem;font-weight:700;background:var(--primary);color:var(--on-primary);margin-bottom:6px}
-.u-num svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
-.u-title{font-weight:700;color:var(--heading)}
-.u-info{font-size:.85rem;color:var(--muted)}
-.u-go{margin-top:8px;width:100%;padding:8px;border-radius:8px;font-weight:700;font-size:.92rem;background:var(--primary);color:var(--on-primary)}
-.unit.locked{cursor:not-allowed;border:1.5px dashed var(--border);background:var(--bg2)}
-.unit.locked .u-num{background:var(--border);color:var(--muted)}
+.u-num{flex:none;width:56px;height:56px;border-radius:14px;display:grid;place-items:center;font-size:1.4rem;font-weight:700;background:var(--primary-soft);color:var(--primary-text)}
+.u-num svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.u-title{font-weight:700;font-size:1.12rem;color:var(--heading)}
+.u-info{font-size:.9rem;color:var(--muted)}
+.u-go{padding:3px 10px;border-radius:99px;font-size:.82rem;font-weight:600;background:var(--primary-soft);color:var(--primary-text)}
+.unit.locked{cursor:not-allowed;border:1px dashed var(--border);box-shadow:none}
+.unit.locked .u-num,.unit.locked .u-go{background:var(--bg2);color:var(--muted)}
 .unit.locked .u-title{color:var(--muted)}
-.unit.locked .u-go{background:transparent;color:var(--muted)}
 .q-text,.opt,.sec-bars,.review{text-align:right}
 .q-text{line-height:1.75}
 .opt .t{line-height:1.65}
@@ -230,7 +244,6 @@ form{text-align:right;display:grid;gap:14px}
 .sb .n{white-space:normal}
 #inId{letter-spacing:.08em}
 @media (min-width:521px){.options:has(.tf){grid-template-columns:1fr 1fr}}
-@media (max-width:620px){.units{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:400px){.brand-title{font-size:.95rem}}
 
 /* ---------- one clock for the exam, question map, full review ---------- */
