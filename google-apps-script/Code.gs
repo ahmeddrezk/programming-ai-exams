@@ -2,6 +2,7 @@
  * امتحانات البرمجة والذكاء الاصطناعي — استقبال النتائج
  * -----------------------------------------------------
  * كل نتيجة بتتسجل في الشيت وبيتبعت بيها إيميل في نفس اللحظة.
+ * ومن تاب "التحكم" بتفتح وتقفل كل وحدة وقت ما تحب.
  *
  * 1) افتح Google Sheet جديد  →  Extensions  →  Apps Script
  * 2) امسح أي كود والزق الكود دا كله  →  Save
@@ -9,6 +10,9 @@
  * 4) Deploy → New deployment → Web app
  *      Execute as: Me      Who has access: Anyone
  * 5) انسخ لينك الـ Web app (آخره /exec) وحطه في config.js  (SHEET_URL)
+ *
+ * لو بتحدّث الكود بعد كدا: الزقه مكان القديم → Save → شغّل setup مرة →
+ *   Deploy → Manage deployments → القلم → Version: New version → Deploy   (اللينك بيفضل زي ما هو)
  */
 
 // الإيميل اللي توصل عليه النتائج. سيبه فاضي عشان تتبعت لنفس حساب جوجل بتاعك
@@ -21,6 +25,7 @@ var COL = { PHONE: 3, UNIT: 4, EXITS: 10, MAIL: 15, UID: 16, DATA: 17 };
 
 function setup() {
   getSheet_();
+  makeControl_();
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === "sendWaiting") ScriptApp.deleteTrigger(t);
   });
@@ -46,6 +51,47 @@ function getSheet_() {
   return sh;
 }
 
+/* ---------- تاب التحكم: فتح وقفل الوحدات ---------- */
+var CONTROL_NAME = "التحكم";
+
+function makeControl_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (ss.getSheetByName(CONTROL_NAME)) return; // موجود: سيب اختياراتك زي ما هي
+  ss.setSpreadsheetTimeZone("Africa/Cairo");
+  ss.setRecalculationInterval(SpreadsheetApp.RecalculationInterval.MINUTE);
+  var sh = ss.insertSheet(CONTROL_NAME, 0);
+  sh.setRightToLeft(true);
+  sh.getRange(1, 1, 1, 5).setValues([["الوحدة", "الحالة", "يفتح إمتى", "يقفل إمتى", "الوضع دلوقتي"]])
+    .setFontWeight("bold").setBackground("#1877F2").setFontColor("#ffffff");
+  sh.getRange(2, 1, 4, 2).setValues([[unitName_(1), "مفتوح"], [unitName_(2), "مفتوح"], [unitName_(3), "مقفول"], [unitName_(4), "مقفول"]]);
+  sh.getRange(2, 2, 4, 1).setDataValidation(SpreadsheetApp.newDataValidation()
+    .requireValueInList(["مفتوح", "مقفول", "بالميعاد"], true).setAllowInvalid(false).build());
+  sh.getRange(2, 3, 4, 2).setNumberFormat("yyyy-mm-dd hh:mm am/pm").setDataValidation(SpreadsheetApp.newDataValidation()
+    .requireDate().setAllowInvalid(false).setHelpText("اكتب التاريخ والوقت كدا: 2026-12-30 20:00").build());
+  for (var r = 2; r <= 5; r++) {
+    sh.getRange(r, 5).setFormula('=IF(B' + r + '="مفتوح","✅ مفتوح",IF(B' + r + '<>"بالميعاد","🔒 مقفول",IF(NOT(ISNUMBER(C' + r + ')),"⚠️ اكتب ميعاد الفتح",IF(NOW()<C' + r +
+      ',"⏳ مستني الميعاد",IF(AND(ISNUMBER(D' + r + '),NOW()>=D' + r + '),"🔒 الميعاد خلص","✅ مفتوح")))))');
+  }
+  sh.getRange(7, 1, 3, 1).setValues([
+    ["مفتوح = الطلبة يقدروا يدخلوا دلوقتي.   مقفول = محدش يقدر يبدأ."],
+    ["بالميعاد = يفتح ويقفل لوحده. اكتب التاريخ والوقت كدا: 2026-12-30 20:00 (سيب القفل فاضي لو مش عايزه يقفل)."],
+    ["اللي بدأ الامتحان قبل القفل بيكمّل وقته عادي، ونتيجته بتوصلك."]]);
+  sh.setColumnWidth(1, 130); sh.setColumnWidth(2, 110); sh.setColumnWidth(3, 190); sh.setColumnWidth(4, 190); sh.setColumnWidth(5, 170);
+  sh.setFrozenRows(1);
+}
+
+// null لو تاب التحكم لسه ما اتعملش، والموقع ساعتها بيمشي على config.js
+function readControl_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(CONTROL_NAME);
+  if (!sh) return null;
+  return sh.getRange(2, 1, 4, 4).getValues().map(function (r, i) {
+    function ms(v) { return v && typeof v.getTime === "function" ? v.getTime() : null; }
+    var mode = { "مفتوح": "open", "بالميعاد": "timed" }[String(r[1]).trim()] || "closed";
+    if (mode === "timed" && ms(r[2]) === null) mode = "closed"; // من غير ميعاد فتح مفهوم يفضل مقفول
+    return { n: i + 1, mode: mode, opensAt: ms(r[2]), closesAt: ms(r[3]) };
+  });
+}
+
 function countAttempts_(sh, id, unit) {
   var last = sh.getLastRow(), n = 0;
   if (last < 2) return 0;
@@ -60,6 +106,7 @@ function unitName_(n) {
 
 function doGet(e) {
   var out = { ok: true }, p = (e && e.parameter) || {};
+  if (p.action === "units") { out.now = Date.now(); out.units = readControl_(); }
   if (p.action === "count") out.count = countAttempts_(getSheet_(), p.id || "", p.unit || 1);
   return json_(out);
 }
