@@ -263,3 +263,4 @@ form{text-align:right;display:grid;gap:14px}
 .warn-card p{line-height:1.8;margin:10px 0 18px}
 .warn-card .big{width:100%}
 .lock-note{margin-bottom:14px;padding:12px 14px;border-radius:12px;background:var(--bad-soft);border:1.5px solid var(--bad);font-weight:600;line-height:1.7}
+.exp .term{white-space:nowrap}
