@@ -42,7 +42,7 @@ window.PAI_CONFIG = {
   // لينك ملف كل وحدة على Google Drive. طول ما هو فاضي "" الطالب بيشوف رسالة إنه لسه هيترفع
   FILES: {
     1: "https://drive.google.com/file/d/1-zxDxgiIgNn5MsFYWxYVboCzl9oTVoeY/view?usp=sharing",
-    2: "",
+    2: "https://drive.google.com/file/d/1Lp3wh3eI8O6_2hziVouwNbPzvwBNOj49/view?usp=sharing",
     3: "",
     4: ""
   },
