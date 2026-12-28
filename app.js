@@ -261,14 +261,31 @@
     });
   }
   lastScores();
-  // course files: opens the link once config.js has one, a short message until then
-  if (CFG.FILES_URL) { $("filesBtn").href = CFG.FILES_URL; $("filesBtn").target = "_blank"; $("filesBtn").rel = "noopener"; $("filesBtn").removeAttribute("role"); }
-  $("filesInfo").textContent = CFG.FILES_URL ? "على Google Drive" : "هتترفع قريب";
-  function closeFiles() { if ($("filesScreen").classList.contains("hidden")) return; $("filesScreen").classList.add("hidden"); $("filesBtn").focus(); }
-  $("filesBtn").addEventListener("click", function (e) {
-    if (CFG.FILES_URL) return;
-    e.preventDefault(); $("filesScreen").classList.remove("hidden"); $("filesOk").focus();
+  // course files: one row per unit; opens its Drive link once config.js has one, a short message until then
+  var FILES = CFG.FILES || {}, filesFrom = $("filesBtn");
+  UNITS.forEach(function (u) {
+    var url = FILES[u.n], row = document.createElement(url ? "a" : "button");
+    row.className = "file-row" + (url ? "" : " soon");
+    row.innerHTML = '<span class="fr-title"></span><span class="fr-go"></span>' + (url ? ARROW : "");
+    row.querySelector(".fr-title").textContent = "ملف " + u.title;
+    row.querySelector(".fr-go").textContent = url ? "عرض أو تحميل" : "قريباً";
+    if (url) { row.href = url; row.target = "_blank"; row.rel = "noopener"; }
+    else {
+      row.type = "button";
+      row.addEventListener("click", function () {
+        filesFrom = row;
+        $("filesTitle").textContent = "ملف " + u.title + " لسه ما اترفعش";
+        $("filesScreen").classList.remove("hidden"); $("filesOk").focus();
+      });
+    }
+    $("filesList").appendChild(row);
   });
+  $("filesBtn").addEventListener("click", function () {
+    var closed = $("filesList").classList.toggle("hidden");
+    this.setAttribute("aria-expanded", String(!closed));
+    if (!closed) $("filesList").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  });
+  function closeFiles() { if ($("filesScreen").classList.contains("hidden")) return; $("filesScreen").classList.add("hidden"); filesFrom.focus(); }
   $("filesOk").addEventListener("click", closeFiles);
   $("filesScreen").addEventListener("click", function (e) { if (e.target === this) closeFiles(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeFiles(); });

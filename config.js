@@ -39,8 +39,13 @@ window.PAI_CONFIG = {
   // عدد مرات الخروج اللي بعدها الامتحان يتقفل ويتسلّم (الإنذار بيظهر قبلها بمرة)
   MAX_EXITS: 5,
 
-  // لينك ملفات المادة (Google Drive). طول ما هو فاضي "" الطالب بيشوف رسالة إنها لسه هتترفع
-  FILES_URL: "",
+  // لينك ملف كل وحدة على Google Drive. طول ما هو فاضي "" الطالب بيشوف رسالة إنه لسه هيترفع
+  FILES: {
+    1: "https://drive.google.com/file/d/1-zxDxgiIgNn5MsFYWxYVboCzl9oTVoeY/view?usp=sharing",
+    2: "",
+    3: "",
+    4: ""
+  },
 
   // لينكاتك: سيب أي لينك فاضي "" ومش هيظهر
   LINKS: {

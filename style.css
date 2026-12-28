@@ -305,6 +305,16 @@ form{text-align:right;display:grid;gap:14px}
 .unit.files .u-num{width:44px;height:44px;border-radius:12px}
 .unit.files .u-num svg{width:24px;height:24px}
 .unit.files .u-title{font-size:1.05rem}
+.unit.files .u-arrow{transition:transform .2s}
+.unit.files[aria-expanded="true"] .u-arrow{transform:rotate(-90deg)}
+.files-list{display:grid;border:1px solid var(--border);border-radius:14px;background:var(--card);overflow:hidden}
+.file-row{font:inherit;color:var(--text);display:flex;align-items:center;gap:10px;width:100%;min-height:54px;padding:12px 18px;border:0;background:none;text-align:right;text-decoration:none;cursor:pointer}
+.file-row+.file-row{border-top:1px solid var(--border)}
+.file-row:hover{background:var(--primary-soft)}
+.file-row:focus-visible{outline:3px solid var(--primary);outline-offset:-3px}
+.fr-title{flex:1;font-weight:600}
+.fr-go{font-size:.88rem;font-weight:600;color:var(--primary-text)}
+.file-row.soon .fr-title,.file-row.soon .fr-go{color:var(--muted)}
 /* course files message */
 .info-card{max-width:380px;border:0;border-radius:20px;padding:28px 24px 24px;animation:sheet .22s ease-out}
 .info-card h2{margin:14px 0 4px}

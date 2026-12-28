@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 <script>
   // Apply saved theme before paint (no flash)
   (function () {
@@ -49,11 +49,12 @@
     </div>
     <div class="home-tiles">
       <div class="units" id="units"></div>
-      <a class="unit files" id="filesBtn" href="#" role="button">
+      <button class="unit files" id="filesBtn" type="button" aria-expanded="false" aria-controls="filesList">
         <span class="u-num"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
-        <span class="u-body"><span class="u-title">ملفات المادة</span><span class="u-info" id="filesInfo"></span></span>
+        <span class="u-body"><span class="u-title">ملفات المادة</span><span class="u-info" id="filesInfo">ملف لكل وحدة</span></span>
         <svg class="u-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
-      </a>
+      </button>
+      <div class="files-list hidden" id="filesList"></div>
     </div>
   </section>
 
@@ -200,8 +201,8 @@
 <div class="warn-screen hidden" id="filesScreen" role="dialog" aria-modal="true" aria-labelledby="filesTitle" aria-describedby="filesText">
   <div class="card warn-card info-card">
     <svg class="folder" viewBox="0 0 120 92" aria-hidden="true"><path class="f-back" d="M10 22a8 8 0 0 1 8-8h24l10 11h50a8 8 0 0 1 8 8v45a8 8 0 0 1-8 8H18a8 8 0 0 1-8-8z"/><rect class="f-doc" x="30" y="6" width="60" height="58" rx="5"/><path class="f-line" d="M40 20h40M40 30h26"/><path class="f-front" d="M6 46a7 7 0 0 1 7-7h94a7 7 0 0 1 7 8l-5 33a8 8 0 0 1-8 7H19a8 8 0 0 1-8-7z"/><path class="f-up" d="M60 76V53M51 61l9-9 9 9"/></svg>
-    <h2 id="filesTitle">ملفات المادة لسه ما اترفعتش</h2>
-    <p id="filesText">المهندس أحمد هيرفعها قريب، وهتفتح من نفس المكان دا.</p>
+    <h2 id="filesTitle"></h2>
+    <p id="filesText">المهندس أحمد هيرفعه قريب، وهيفتح من نفس المكان دا.</p>
     <button class="btn primary big" type="button" id="filesOk">تمام</button>
   </div>
 </div>
@@ -215,10 +216,10 @@
   </div>
 </footer>
 
-<script src="config.js?v=11"></script>
-<script src="data/unit-1.js?v=11"></script>
-<script src="data/unit-2.js?v=11"></script>
-<script src="data/unit-3.js?v=11"></script>
-<script src="app.js?v=11"></script>
+<script src="config.js?v=12"></script>
+<script src="data/unit-1.js?v=12"></script>
+<script src="data/unit-2.js?v=12"></script>
+<script src="data/unit-3.js?v=12"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>
