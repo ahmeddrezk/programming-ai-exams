@@ -43,7 +43,7 @@ window.PAI_CONFIG = {
   FILES: {
     1: "https://drive.google.com/file/d/1-zxDxgiIgNn5MsFYWxYVboCzl9oTVoeY/view?usp=sharing",
     2: "https://drive.google.com/file/d/1Lp3wh3eI8O6_2hziVouwNbPzvwBNOj49/view?usp=sharing",
-    3: "",
+    3: "https://drive.google.com/file/d/1M0oVt_UARo9H60b5mbC3mEbbLzU4iFeF/view?usp=sharing",
     4: ""
   },
 
