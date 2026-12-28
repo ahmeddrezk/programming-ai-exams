@@ -261,20 +261,20 @@
     });
   }
   lastScores();
-  // course files: one row per unit; opens its Drive link once config.js has one, a short message until then
+  // course files: one row per unit, then the extra files; a row opens its Drive link once config.js has one, a short message until then
   var FILES = CFG.FILES || {}, filesFrom = $("filesBtn");
-  UNITS.forEach(function (u) {
-    var url = FILES[u.n], row = document.createElement(url ? "a" : "button");
+  UNITS.map(function (u) { return { title: "ملف " + u.title, url: FILES[u.n] }; }).concat(CFG.EXTRA_FILES || []).forEach(function (f) {
+    var url = f.url, row = document.createElement(url ? "a" : "button");
     row.className = "file-row" + (url ? "" : " soon");
     row.innerHTML = '<span class="fr-title"></span><span class="fr-go"></span>' + (url ? ARROW : "");
-    row.querySelector(".fr-title").textContent = "ملف " + u.title;
+    row.querySelector(".fr-title").textContent = f.title;
     row.querySelector(".fr-go").textContent = url ? "عرض أو تحميل" : "قريباً";
     if (url) { row.href = url; row.target = "_blank"; row.rel = "noopener"; }
     else {
       row.type = "button";
       row.addEventListener("click", function () {
         filesFrom = row;
-        $("filesTitle").textContent = "ملف " + u.title + " لسه ما اترفعش";
+        $("filesTitle").textContent = f.title + " لسه ما اترفعش";
         $("filesScreen").classList.remove("hidden"); $("filesOk").focus();
       });
     }

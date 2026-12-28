@@ -47,6 +47,11 @@ window.PAI_CONFIG = {
     4: ""
   },
 
+  // ملفات زيادة بتظهر تحت ملفات الوحدات (ورش ومراجعات): الاسم واللينك
+  EXTRA_FILES: [
+    { title: "ورشة مراجعة الوحدة الأولى والثانية", url: "https://drive.google.com/file/d/1janwEpUUDwiGtMx0EZzkVOcB3KIQnkT0/view?usp=sharing" }
+  ],
+
   // لينكاتك: سيب أي لينك فاضي "" ومش هيظهر
   LINKS: {
     facebook: "",
