@@ -49,7 +49,8 @@ window.PAI_CONFIG = {
 
   // ملفات زيادة بتظهر تحت ملفات الوحدات (ورش ومراجعات): الاسم واللينك
   EXTRA_FILES: [
-    { title: "ورشة مراجعة الوحدة الأولى والثانية", url: "https://drive.google.com/file/d/1janwEpUUDwiGtMx0EZzkVOcB3KIQnkT0/view?usp=sharing" }
+    { title: "ورشة مراجعة الوحدة الأولى والثانية", url: "https://drive.google.com/file/d/1janwEpUUDwiGtMx0EZzkVOcB3KIQnkT0/view?usp=sharing" },
+    { title: "ورشة مراجعة الوحدة الثالثة والرابعة", url: "https://drive.google.com/file/d/1vfBGbEYycR8HAcD4Fxzg-BUxwcP7LP2r/view?usp=sharing" }
   ],
 
   // لينكاتك: سيب أي لينك فاضي "" ومش هيظهر
